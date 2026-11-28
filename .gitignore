@@ -97,3 +97,5 @@ loginEncryptionkey.inc
 # The two setup files the DFUnit package drops into the workspace folder
 /SetupUnitTests.bat
 /SetupUnitTests.ps1
+# The CHM build's start-page logo, left beside the .chm (it is packed inside the CHM)
+**/Help/_titlelogo.*
