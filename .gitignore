@@ -62,7 +62,8 @@ loginEncryptionkey.inc
 **/Programs/*.ini
 
 # Workspace specific
-**/Help/**/*.hnd
+**/Help/**/*.hnd-journal
+**/Help/**/*.lck
 **/Help/**/Assets
 **/Help/**/Online Help
 **/HelpText**/*.*
