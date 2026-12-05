@@ -50,6 +50,44 @@ The exit code is 0 when everything asked for was done and checked, 1 when a step
 
 **Use `/compile` rather than `/embed`.** `/embed` rewrites a finished program file, and that is what some malware does, so an antivirus program can refuse it: Windows Defender reported `mt.exe`'s rewrite of a DataFlex program as Worm:Win32/Mofksys!pz. The compiler writes the program with the manifest in it in the first place, which no antivirus program objects to. When `mt.exe` is refused, COM Manifest Studio says so and suggests compiling.
 
+## Checking a program before it ships
+
+The Deploy Check looks at a program as it will be shipped, in its deploy folder, and finds what would otherwise
+only show on the customer's PC: "the application has failed to start because its side-by-side configuration is
+incorrect", or a control that is not there.
+
+In the program it is the **Deploy check** button - on the toolbar, and in the Test run step - or **Manifest >
+Deploy check...**: pick the program, press **Check**, and the report shows in the
+dialog. The dialog runs the check in a COM Manifest Studio of its own, so the components it loads never end up in
+the program you are working in. From the command line, or a build script:
+
+```
+COMManifestStudio.exe /check <program.exe> [/load] [/log <file>]
+```
+
+- **The manifest Windows uses** is found first: the one embedded in the program, else `<program>.exe.manifest` beside
+  it. When the program has one embedded, Windows does not read a manifest file beside it at all - so a manifest file
+  that lists COM components beside a program whose embedded manifest lists none is reported: the components would
+  only work on a PC where they are registered.
+- **The manifest's architecture** must fit the program: `x86` for a 32-bit program, `amd64` for a 64-bit one.
+- **Every file the manifest lists** must be where it says, relative to the program's folder, and built for the
+  same platform as the program - a 32-bit OCX cannot be loaded by a 64-bit program.
+- `/load` also has Windows load each component, as it does when the program starts: it builds the manifest's
+  activation context and asks COM for every class the manifest lists. That runs each component's start-up code but
+  creates no control. COM Manifest Studio is a 32-bit program, so it can load-test 32-bit programs only; a 64-bit
+  program gets the file checks, and the report says the load test was skipped.
+- `/log <file>` writes the report there. Without it, the report is `<program>.deploy-check.log` beside the program.
+
+The exit code is 0 when all is OK, 1 when problems were found, and 2 when the check could not run (no such program,
+not a program file, or no manifest at all). A line of the report for a 32-bit program with a missing component:
+
+```
+PROBLEM  Load test: Codejock.GridControl.Unicode.v24.3.0.ocx - 0 of 5 classes load. First failure:
+         {c0de2430-...}: the component file, or a DLL it needs, was not found (0x8007007E)
+```
+
+The check changes nothing. Run it on the folder you are about to zip or package, as the last step of a build.
+
 ## Unit tests
 
 `AppSrc\UnitTests.src` is the unit-test program of the workspace, built on
@@ -57,7 +95,9 @@ The exit code is 0 when everything asked for was done and checked, 1 when a step
 libraries. The tests are in `AppSrc\o<Subject>-Tests.pkg`, one file per subject, and `AppSrc\oUnit_Tests.pkg`
 lists them. The first file covers the parts of `cManifestFunctionLibrary` that need no database, no window and
 no COM component: git's name for a file's content (how the program tells a changed fragment file), the
-platform a program file is built for, and the small text helpers.
+platform a program file is built for, and the small text helpers. `oDeployCheck-Tests.pkg` covers the Deploy
+Check's reading of a manifest (folders and classes kept), its platform rules, its error codes in words, and its
+exit codes for a program that is not there.
 
 Like the program itself, the test program is 32-bit. Build it in the Studio, or from a command prompt:
 

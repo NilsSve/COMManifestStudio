@@ -1,0 +1,272 @@
+// DeployCheck.dg - THE DEPLOY CHECK in the program (Manifest > Deploy check..., 2026-12-05).
+//
+// Picks a program - by default the one whose manifest is open - and checks it as cDeployCheck.pkg does. The check
+// runs in a COM Manifest Studio of its own (COMManifestStudio.exe /check <program> [/load] /log <file>): the load
+// test loads the program's COM components and does not release them, and they must not end up in this program.
+// The report is shown here; it is also the log file, which can be opened in the editor.
+
+Use Windows.pkg
+Use cTextEdit.pkg
+Use cRDCButton.pkg
+Use cRDCModalPanel.pkg
+Use cRDCForm.pkg
+Use cRDCCheckbox.pkg
+Use vWin32fh.pkg
+Use RDCRunProgram.pkg
+Use cManifestFunctionLibrary.pkg
+
+#IFNDEF get_TerminateProcessEf
+    External_Function TerminateProcessEf "TerminateProcess" Kernel32.dll ;
+        Handle  hProcess ;
+        Integer uExitCode ;
+        Returns Integer
+#ENDIF
+#IFNDEF get_CMS_GetExitCodeProcess
+    External_Function CMS_GetExitCodeProcess "GetExitCodeProcess" Kernel32.dll Handle hProcess Pointer pExitCode Returns Integer
+#ENDIF
+
+Object oDeployCheck_dg is a cRDCModalPanel
+    Set Size to 280 470
+    Set Label to "Deploy Check"
+    Set Icon to "FragmentCheck.ico"
+    Set Sysmenu_Icon to False
+    Set Minimize_Icon to False
+
+    // The log file of the last check.
+    Property String psLogFile ""
+
+    Object oInfo_3d is a Container3d
+        Set Size to 34 450
+        Set Location to 7 10
+        Set peAnchors to anTopLeftRight
+        Set Color to clWhite
+        Set Border_Style to Border_Normal
+        Set Skip_State to True
+
+        Object oInfo_tb is a cTextEdit
+            Set Size to 26 436
+            Set Location to 4 7
+            Set peAnchors to anTopLeftRight
+            Set Border_Style to Border_None
+            Set Skip_State to True
+            Set Read_Only_State to True
+            Procedure OnStartup
+                String sValue
+                Move "Checks a program as it will be shipped: pick the program in its deploy folder. Its manifest's COM files must be there, and built for the same platform as the program." to sValue
+                Move (sValue * "'Load each component' also has Windows load them from the manifest, as when the program starts - for 32-bit programs.") to sValue
+                Set Value to sValue
+            End_Procedure
+            Send OnStartup
+        End_Object
+    End_Object
+
+    Object oProgram_fm is a cRDCForm
+        Set Size to 13 336
+        Set Location to 48 50
+        Set Label to "Program:"
+        Set Label_Col_Offset to 2
+        Set Label_Justification_Mode to JMode_Right
+        Set peAnchors to anTopLeftRight
+    End_Object
+
+    Object oBrowse_btn is a cRDCButton
+        Set Size to 14 60
+        Set Location to 48 400
+        Set Label to "Browse..."
+        Set psImage to "FolderOpen.ico"
+        Set Status_Help to "Select the program to check, in its deploy folder"
+        Set peAnchors to anTopRight
+
+        Procedure OnClick
+            String sProgram sFolder
+            Get Value of oProgram_fm to sProgram
+            Move (ParseFolderName(sProgram)) to sFolder
+            Get vSelect_File "Programs (*.exe)|*.exe" "Select the Program to Check" sFolder to sProgram
+            If (sProgram <> "") Begin
+                Set Value of oProgram_fm to sProgram
+            End
+        End_Procedure
+    End_Object
+
+    Object oLoad_cb is a cRDCCheckbox
+        Set Size to 10 200
+        Set Location to 66 50
+        Set Label to "Load each component (32-bit programs)"
+        Set Checked_State to True
+        Set Status_Help to "Windows loads every class the manifest lists, as when the program starts. It runs each component's start-up code; no control is created."
+    End_Object
+
+    Object oCheck_btn is a cRDCButton
+        Set Size to 14 60
+        Set Location to 64 400
+        Set Label to "&Check"
+        Set psImage to "FragmentCheck.ico"
+        Set Default_State to True
+        Set peAnchors to anTopRight
+
+        Procedure OnClick
+            Send RunCheck
+        End_Procedure
+    End_Object
+
+    Object oResult_tf is a TextBox
+        Set Size to 10 380
+        Set Location to 84 10
+        Set Auto_Size_State to False
+        Set peAnchors to anTopLeftRight
+        Set Label to ""
+    End_Object
+
+    Object oReport_edt is a cTextEdit
+        Set Size to 150 450
+        Set Location to 96 10
+        Set peAnchors to anAll
+        Set Read_Only_State to True
+        Set Typeface to "Consolas"
+    End_Object
+
+    Object oOpenLog_btn is a cRDCButton
+        Set Size to 14 70
+        Set Location to 256 10
+        Set Label to "&Open the log"
+        Set Status_Help to "Opens the report's log file in the editor"
+        Set peAnchors to anBottomLeft
+
+        Procedure OnClick
+            String sLog
+            Get psLogFile to sLog
+            If (sLog <> "") Begin
+                Send OpenFileInEditor of ghoManifestFunctionLibrary sLog
+            End
+        End_Procedure
+    End_Object
+
+    Object oClose_Btn is a cRDCButton
+        Set Size to 14 60
+        Set Location to 256 400
+        Set Label to "C&lose"
+        Set peAnchors to anBottomRight
+
+        Procedure OnClick
+            Send Close_Panel
+        End_Procedure
+    End_Object
+
+    // The check, in a COM Manifest Studio of its own; the report is read from its log file.
+    Procedure RunCheck
+        String sProgram sSelf sParams sLog sText sLine
+        Handle hProcess
+        Integer iVoid iCh iExitCode iWaited
+        DWord dwWait
+        Boolean bExists bStarted bTimedOut
+
+        Get Value of oProgram_fm to sProgram
+        Move (Trim(sProgram)) to sProgram
+        Get vFilePathExists sProgram to bExists
+        If (sProgram = "" or bExists = False) Begin
+            Send Info_Box "Select the program to check first." "Deploy Check"
+            Procedure_Return
+        End
+
+        Get GetApplicationFileName of ghoApplication to sSelf
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sLog
+        Move (vFolderFormat(sLog) + "CMS_DeployCheck.log") to sLog
+        Move (vDeleteFile(sLog)) to iVoid
+        Move ('/check "' + sProgram + '"') to sParams
+        If (Checked_State(oLoad_cb(Self))) Begin
+            Move (sParams + " /load") to sParams
+        End
+        Move (sParams + ' /log "' + sLog + '"') to sParams
+
+        Set Label of oResult_tf to "Checking..."
+        Set Value of oReport_edt to ""
+        Set psLogFile to ""
+        // 0 = SW_HIDE: /check shows no window.
+        Move (RDCShellExecuteEx(sSelf, sParams, RDC_SEE_MASK_NOCLOSEPROCESS, 0, &hProcess)) to bStarted
+        If (bStarted = False or hProcess = 0) Begin
+            Set Label of oResult_tf to "The check could not be started."
+            Procedure_Return
+        End
+
+        // A component whose start-up code waits for something must not hang this program: two minutes at most.
+        Move 0 to iWaited
+        Move False to bTimedOut
+        Repeat
+            Move (WaitForSingleObjectEf(hProcess, 250)) to dwWait
+            Send PumpMsgQueue of Desktop
+            Move (iWaited + 250) to iWaited
+            If (dwWait = 258 and iWaited >= 120000) Begin
+                Move (TerminateProcessEf(hProcess, 3)) to iVoid
+                Move True to bTimedOut
+            End
+        Until (dwWait <> 258 or bTimedOut)          // 258 = WAIT_TIMEOUT: still running
+        Move 0 to iExitCode
+        Move (CMS_GetExitCodeProcess(hProcess, AddressOf(iExitCode))) to iVoid
+        Move (CloseHandleEf(hProcess)) to iVoid
+
+        // The report.
+        Move "" to sText
+        Get vFilePathExists sLog to bExists
+        If (bExists) Begin
+            Get Seq_Open_Input_Channel sLog to iCh
+            If (iCh >= 0) Begin
+                Repeat
+                    Readln channel iCh sLine
+                    If (not(SeqEof)) Begin
+                        Move (sText + sLine + Character(13) + Character(10)) to sText
+                    End
+                Until (SeqEof)
+                Send Seq_Close_Channel iCh
+            End
+            Set psLogFile to sLog
+        End
+        Set Value of oReport_edt to sText
+
+        Case Begin
+            Case (bTimedOut)
+                Set Label of oResult_tf to "The check did not finish within two minutes and was stopped - a component may be waiting for something."
+                Case Break
+            Case (iExitCode = 0)
+                Set Label of oResult_tf to "PASSED - no problems found."
+                Case Break
+            Case (iExitCode = 1)
+                Set Label of oResult_tf to "PROBLEMS FOUND - see the lines that begin with PROBLEM."
+                Case Break
+            Case Else
+                Set Label of oResult_tf to "The program could not be checked - see the report."
+        Case End
+    End_Procedure
+
+    // Opens the dialog for sProgram (the program whose manifest is open, or "").
+    Procedure Activate_Dialog String sProgram
+        Set Value of oProgram_fm to sProgram
+        Set Label of oResult_tf  to ""
+        Set Value of oReport_edt to ""
+        Set psLogFile to ""
+        Send Popup
+    End_Procedure
+
+    Procedure End_Construct_Object
+        Forward Send End_Construct_Object
+        Set piMinSize to (Hi(Size(Self))) (Low(Size(Self)))
+    End_Procedure
+
+    On_Key kCancel Send KeyAction of oClose_Btn
+End_Object
+
+// Public access method to this dialog. Pass the program to check, or "".
+Procedure Activate_oDeployCheck_dg String sProgram
+    Send Activate_Dialog of (oDeployCheck_dg(Self)) sProgram
+End_Procedure
+
+// The dialog for the program whose manifest is open - from the Manifest menu, the toolbar and the Test run step.
+Procedure DoDeployCheck
+    String sPath sProgramName sProgram
+    Get psExeFilePath of ghoManifestFunctionLibrary to sPath
+    Get psExeFileName of ghoManifestFunctionLibrary to sProgramName
+    Move "" to sProgram
+    If (sProgramName <> "") Begin
+        Move (vFolderFormat(sPath) + sProgramName) to sProgram
+    End
+    Send Activate_oDeployCheck_dg sProgram
+End_Procedure

@@ -1,0 +1,523 @@
+// cDeployCheck.pkg - THE DEPLOY CHECK (2026-12-05).
+//
+// Checks a program as it will be shipped: that the COM components its manifest lists are where the manifest
+// says, built for the same platform as the program, and - with bLoad - that Windows can really load them from
+// the manifest. A problem here is a problem the customer would otherwise find first: "the application has
+// failed to start because its side-by-side configuration is incorrect", or a control that is not there.
+//
+// Run from the command line: COMManifestStudio.exe /check <program.exe> [/load] [/log <file>]
+// (RunDeployCheck in COMManifestStudio.src). The answer is an exit code - 0 all OK, 1 problems found, 2 the
+// check could not run - and a report, one line per finding (pasReport).
+//
+// The manifest Windows uses: the one embedded in the program (resource 1, type RT_MANIFEST) when there is one -
+// and then a manifest FILE beside the program is not read at all - else the file <program>.exe.manifest.
+//
+// The load test (bLoad) builds the manifest's activation context, as Windows does when the program starts, and
+// asks COM for the class object of every class the manifest lists (CoGetClassObject). That loads each component
+// DLL/OCX and runs its start-up code, but creates no control. The class objects are not released: the check is
+// run in a process of its own, which ends after it. A program can only be load-tested by a process built for the
+// same platform: COM Manifest Studio is a 32-bit program, so a 64-bit program gets the file checks only.
+
+Use cManifestFunctionLibrary.pkg
+
+#IFNDEF _struct_tDeployFile
+    Struct tDeployFile
+        String   sName          // as the manifest names it, relative to the program's folder ("bin\x.ocx")
+        String[] asCLSIDs       // the classes of its comClass elements, as written
+        Boolean  bCOM           // it has a comClass, typelib or comInterfaceProxyStub element
+    End_Struct
+#ENDIF
+
+#IFNDEF _struct_tDeployManifest
+    Struct tDeployManifest
+        Boolean       bRead          // the manifest could be read as XML
+        String        sArchitecture  // the processorArchitecture of its assemblyIdentity ("" when not given)
+        tDeployFile[] Files
+    End_Struct
+#ENDIF
+
+// ACTCTXW. COM Manifest Studio is 32-bit, so every pointer and handle is four bytes and nothing is padded.
+#IFNDEF _struct_tCMSActCtx
+    Struct tCMSActCtx
+        UInteger cbSize
+        UInteger dwFlags
+        Pointer  lpSource
+        UShort   wProcessorArchitecture
+        UShort   wLangId
+        Pointer  lpAssemblyDirectory
+        Pointer  lpResourceName
+        Pointer  lpApplicationName
+        Handle   hModule
+    End_Struct
+#ENDIF
+
+#IFNDEF get_CMS_CreateActCtxW
+    External_Function CMS_CreateActCtxW "CreateActCtxW" Kernel32.dll Pointer pActCtx Returns Handle
+#ENDIF
+#IFNDEF get_CMS_ActivateActCtx
+    External_Function CMS_ActivateActCtx "ActivateActCtx" Kernel32.dll Handle hActCtx Pointer pCookie Returns Integer
+#ENDIF
+#IFNDEF get_CMS_DeactivateActCtx
+    External_Function CMS_DeactivateActCtx "DeactivateActCtx" Kernel32.dll UInteger dwFlags Pointer pCookie Returns Integer
+#ENDIF
+#IFNDEF get_CMS_ReleaseActCtx
+    External_Function CMS_ReleaseActCtx "ReleaseActCtx" Kernel32.dll Handle hActCtx Returns Integer
+#ENDIF
+#IFNDEF get_CMS_GetLastError
+    External_Function CMS_GetLastError "GetLastError" Kernel32.dll Returns Integer
+#ENDIF
+#IFNDEF get_CMS_CLSIDFromString
+    External_Function CMS_CLSIDFromString "CLSIDFromString" Ole32.dll WString sClsid Pointer pClsid Returns Integer
+#ENDIF
+#IFNDEF get_CMS_CoGetClassObject
+    External_Function CMS_CoGetClassObject "CoGetClassObject" Ole32.dll Pointer pClsid UInteger dwClsContext Pointer pServerInfo Pointer pIID Pointer ppv Returns Integer
+#ENDIF
+
+Define CS_DeployOK      for "OK       "
+Define CS_DeployProblem for "PROBLEM  "
+Define CS_DeployNote    for "NOTE     "
+
+Class cDeployCheck is a cObject
+
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        // The report of the last check, one line per finding.
+        Property String[] pasReport
+        // How many problems the last check found.
+        Property Integer piProblems 0
+    End_Procedure
+
+    Procedure Report String sLine
+        String[] asReport
+        Get pasReport to asReport
+        Move sLine to asReport[SizeOfArray(asReport)]
+        Set pasReport to asReport
+    End_Procedure
+
+    Procedure ReportProblem String sLine
+        Set piProblems to (piProblems(Self) + 1)
+        Send Report (CS_DeployProblem + sLine)
+    End_Procedure
+
+    // ---------------------------------------------------------------- reading the manifest
+
+    // The manifest file sManifestFile as the check needs it: the architecture it is made for, and every <file>
+    // element with its folder kept (ManifestCOMFiles keeps the file name only). bRead is False when the file
+    // cannot be read as XML.
+    Function DeployManifest String sManifestFile Returns tDeployManifest
+        tDeployManifest Manifest
+        String[] asCLSIDs asEmpty
+        Handle hoXML hoRoot hoNode hoNextNode hoChild hoNextChild
+        String sBaseName sValue
+        Integer iCount
+        Boolean bOk bCOM
+
+        Get Create U_cXMLDOMDocument to hoXML
+        Set psDocumentName of hoXML to sManifestFile
+        Get LoadXMLDocument of hoXML to bOk
+        If (bOk = False) Begin
+            Send Destroy of hoXML
+            Function_Return Manifest
+        End
+        Get DocumentElement of hoXML to hoRoot
+        If (hoRoot = 0) Begin
+            Send Destroy of hoXML
+            Function_Return Manifest
+        End
+        Move True to Manifest.bRead
+
+        Get FirstChild of hoRoot to hoNode
+        While (hoNode <> 0)
+            // piNodeType 1 = an element. psBaseName is the name without a namespace prefix.
+            If (piNodeType(hoNode) = 1) Begin
+                Move (Lowercase(psBaseName(hoNode))) to sBaseName
+                If (sBaseName = "assemblyidentity") Begin
+                    Get AttributeValue of hoNode "processorArchitecture" to sValue
+                    Move (Trim(sValue)) to Manifest.sArchitecture
+                End
+                If (sBaseName = "file") Begin
+                    Move False to bCOM
+                    Move asEmpty to asCLSIDs
+                    Get FirstChild of hoNode to hoChild
+                    While (hoChild <> 0)
+                        If (piNodeType(hoChild) = 1) Begin
+                            Move (Lowercase(psBaseName(hoChild))) to sBaseName
+                            If (sBaseName = "comclass" or sBaseName = "typelib" or sBaseName = "cominterfaceproxystub") Begin
+                                Move True to bCOM
+                            End
+                            If (sBaseName = "comclass") Begin
+                                Get AttributeValue of hoChild "clsid" to sValue
+                                If (Trim(sValue) <> "") Begin
+                                    Move (Trim(sValue)) to asCLSIDs[SizeOfArray(asCLSIDs)]
+                                End
+                            End
+                        End
+                        Get NextSibling of hoChild to hoNextChild
+                        Send Destroy of hoChild
+                        Move hoNextChild to hoChild
+                    Loop
+                    Get AttributeValue of hoNode "name" to sValue
+                    Move (SizeOfArray(Manifest.Files)) to iCount
+                    Move (Trim(Replaces("/", sValue, "\"))) to Manifest.Files[iCount].sName
+                    Move asCLSIDs to Manifest.Files[iCount].asCLSIDs
+                    Move bCOM     to Manifest.Files[iCount].bCOM
+                End
+            End
+            Get NextSibling of hoNode to hoNextNode
+            Send Destroy of hoNode
+            Move hoNextNode to hoNode
+        Loop
+        Send Destroy of hoRoot
+        Send Destroy of hoXML
+        Function_Return Manifest
+    End_Function
+
+    // A manifest given as text - the one embedded in a program - read as DeployManifest reads a file: written to
+    // a file of its own in the temp folder, read, and the file removed.
+    Function DeployManifestFromText String sText Returns tDeployManifest
+        tDeployManifest Manifest
+        String sFile
+        Integer iCh iVoid
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFile
+        Move (vFolderFormat(sFile) + "CMS_DeployCheck.xml") to sFile
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh <= DF_SEQ_CHANNEL_ERROR) Begin
+            Function_Return Manifest
+        End
+        Write channel iCh sText
+        Send Seq_Close_Channel iCh
+        Get DeployManifest sFile to Manifest
+        Move (vDeleteFile(sFile)) to iVoid
+        Function_Return Manifest
+    End_Function
+
+    // How many of the manifest's files are COM files.
+    Function DeployCOMFileCount tDeployManifest Manifest Returns Integer
+        Integer i iCount
+        Move 0 to iCount
+        For i from 0 to (SizeOfArray(Manifest.Files) - 1)
+            If (Manifest.Files[i].bCOM) Begin
+                Increment iCount
+            End
+        Loop
+        Function_Return iCount
+    End_Function
+
+    // ---------------------------------------------------------------- the platform
+
+    // True when a manifest made for sArchitecture (its processorArchitecture) fits a program built for sPlatform
+    // ("x86", "x64", "ARM64" - as ComponentPlatform returns it). No architecture, or "*", fits any program.
+    Function ArchitectureFitsPlatform String sArchitecture String sPlatform Returns Boolean
+        String sArch
+        Move (Lowercase(Trim(sArchitecture))) to sArch
+        If (sArch = "" or sArch = "*") Begin
+            Function_Return True
+        End
+        Case Begin
+            Case (sPlatform = "x86")
+                Function_Return (sArch = "x86")
+            Case (sPlatform = "x64")
+                Function_Return (sArch = "amd64")
+            Case (sPlatform = "ARM64")
+                Function_Return (sArch = "arm64")
+        Case End
+        Function_Return True
+    End_Function
+
+    // "32-bit", "64-bit" or "ARM64" - a platform in words for the report.
+    Function PlatformText String sPlatform Returns String
+        Case Begin
+            Case (sPlatform = "x86")
+                Function_Return "32-bit"
+            Case (sPlatform = "x64")
+                Function_Return "64-bit"
+        Case End
+        Function_Return sPlatform
+    End_Function
+
+    // ---------------------------------------------------------------- the errors in words
+
+    // An HRESULT as eight hex digits, "0x80040154".
+    Function HResultHex Integer iResult Returns String
+        BigInt biValue
+        String sHex sDigits
+        Integer i iDigit
+
+        Move "0123456789ABCDEF" to sDigits
+        Move iResult to biValue
+        If (biValue < 0) Begin
+            Move (biValue + 4294967296) to biValue
+        End
+        Move "" to sHex
+        For i from 1 to 8
+            Move (Mod(biValue, 16)) to iDigit
+            Move (Mid(sDigits, 1, (iDigit + 1)) + sHex) to sHex
+            Move ((biValue - iDigit) / 16) to biValue
+        Loop
+        Function_Return ("0x" + sHex)
+    End_Function
+
+    // What a failed CoGetClassObject means, in words.
+    Function HResultText Integer iResult Returns String
+        String sText
+        Case Begin
+            Case (iResult = -2147221164)    // 0x80040154 REGDB_E_CLASSNOTREG
+                Move "the class is not in the manifest's activation context (and not registered)" to sText
+                Case Break
+            Case (iResult = -2147024770)    // 0x8007007E
+                Move "the component file, or a DLL it needs, was not found" to sText
+                Case Break
+            Case (iResult = -2147024894)    // 0x80070002
+                Move "the component file was not found" to sText
+                Case Break
+            Case (iResult = -2147024703)    // 0x800700C1
+                Move "the component file is built for another platform (32-bit / 64-bit)" to sText
+                Case Break
+            Case (iResult = -2147220999)    // 0x800401F9 CO_E_ERRORINDLL
+                Move "the component file is damaged or not a COM component" to sText
+                Case Break
+            Case (iResult = -2147221231)    // 0x80040111 CLASS_E_CLASSNOTAVAILABLE
+                Move "the component file does not offer this class" to sText
+                Case Break
+            Case Else
+                Move "COM error" to sText
+        Case End
+        Function_Return (sText + " (" + HResultHex(Self, iResult) + ")")
+    End_Function
+
+    // Why CreateActCtx failed, in words. Windows writes the exact line to the event log.
+    Function ActCtxErrorText Integer iError Returns String
+        String sText
+        Case Begin
+            Case (iError = 14001)   // ERROR_SXS_CANT_GEN_ACTCTX
+                Move "the side-by-side configuration is incorrect" to sText
+                Case Break
+            Case (iError = 2 or iError = 3)
+                Move "a file the manifest names was not found" to sText
+                Case Break
+            Case (iError = 1813 or iError = 1814)
+                Move "the program has no manifest resource" to sText
+                Case Break
+            Case Else
+                Move "Windows could not use the manifest" to sText
+        Case End
+        Function_Return (sText + " (Windows error " + String(iError) + "). The exact reason is in the Windows event log: Windows Logs, Application, source SideBySide.")
+    End_Function
+
+    // ---------------------------------------------------------------- the load test
+
+    // Loads every class of the manifest's COM files through the manifest's activation context, as the program
+    // would: sSource is the program (bEmbedded: its manifest resource 1) or the manifest file; sFolder is the
+    // program's folder, where the manifest's file names start. Reports a line per COM file.
+    Procedure DeployLoadTest String sSource Boolean bEmbedded String sFolder tDeployManifest Manifest
+        tCMSActCtx ActCtx
+        WString wsSource wsFolder wsClsid wsFactory
+        String sClsid sFactory sFailed
+        Pointer pCookie pFactory
+        Handle hActCtx
+        Integer i j iResult iError iVoid iClasses iLoaded
+
+        Move sSource to wsSource
+        Move sFolder to wsFolder
+        Move (SizeOfType(tCMSActCtx)) to ActCtx.cbSize
+        Move (AddressOf(wsSource)) to ActCtx.lpSource
+        Move (AddressOf(wsFolder)) to ActCtx.lpAssemblyDirectory
+        // ACTCTX_FLAG_ASSEMBLY_DIRECTORY_VALID, and for the embedded manifest ACTCTX_FLAG_RESOURCE_NAME_VALID
+        // with resource 1.
+        Move |CI$00000004 to ActCtx.dwFlags
+        If (bEmbedded) Begin
+            Move (ActCtx.dwFlags ior |CI$00000008) to ActCtx.dwFlags
+            Move 1 to ActCtx.lpResourceName
+        End
+        Move (CMS_CreateActCtxW(AddressOf(ActCtx))) to hActCtx
+        If (hActCtx = -1 or hActCtx = 0) Begin
+            Move (CMS_GetLastError()) to iError
+            Send ReportProblem ("Load test: Windows refused the manifest - " + ActCtxErrorText(Self, iError))
+            Procedure_Return
+        End
+
+        Move 0 to pCookie
+        Move (CMS_ActivateActCtx(hActCtx, AddressOf(pCookie))) to iResult
+        If (iResult = 0) Begin
+            Move (CMS_GetLastError()) to iError
+            Send ReportProblem ("Load test: the manifest's activation context could not be used (Windows error " + String(iError) + ").")
+            Move (CMS_ReleaseActCtx(hActCtx)) to iVoid
+            Procedure_Return
+        End
+
+        // IID_IClassFactory.
+        Move (Repeat(" ", 16)) to sFactory
+        Move "{00000001-0000-0000-C000-000000000046}" to wsFactory
+        Move (CMS_CLSIDFromString(wsFactory, AddressOf(sFactory))) to iVoid
+
+        For i from 0 to (SizeOfArray(Manifest.Files) - 1)
+            If (Manifest.Files[i].bCOM) Begin
+                Move 0  to iClasses
+                Move 0  to iLoaded
+                Move "" to sFailed
+                For j from 0 to (SizeOfArray(Manifest.Files[i].asCLSIDs) - 1)
+                    Increment iClasses
+                    Move (Repeat(" ", 16)) to sClsid
+                    Move Manifest.Files[i].asCLSIDs[j] to wsClsid
+                    Move (CMS_CLSIDFromString(wsClsid, AddressOf(sClsid))) to iResult
+                    If (iResult <> 0) Begin
+                        If (sFailed = "") Begin
+                            Move ("the class " + Manifest.Files[i].asCLSIDs[j] + " is not a valid class id") to sFailed
+                        End
+                    End
+                    Else Begin
+                        Move 0 to pFactory
+                        // CLSCTX_INPROC_SERVER. E_NOINTERFACE (0x80004002) means the class object was there.
+                        Move (CMS_CoGetClassObject(AddressOf(sClsid), 1, 0, AddressOf(sFactory), AddressOf(pFactory))) to iResult
+                        If (iResult = 0 or iResult = -2147467262) Begin
+                            Increment iLoaded
+                        End
+                        Else If (sFailed = "") Begin
+                            Move (Manifest.Files[i].asCLSIDs[j] + ": " + HResultText(Self, iResult)) to sFailed
+                        End
+                    End
+                Loop
+                Case Begin
+                    Case (iClasses = 0)
+                        Send Report (CS_DeployNote + "Load test: " + Manifest.Files[i].sName + " lists no classes to load (type library only).")
+                        Case Break
+                    Case (iLoaded = iClasses)
+                        Send Report (CS_DeployOK + "Load test: " + Manifest.Files[i].sName + " - " + String(iLoaded) + " of " + String(iClasses) + " classes load.")
+                        Case Break
+                    Case Else
+                        Send ReportProblem ("Load test: " + Manifest.Files[i].sName + " - " + String(iLoaded) + " of " + String(iClasses) + " classes load. First failure: " + sFailed)
+                Case End
+            End
+        Loop
+
+        Move (CMS_DeactivateActCtx(0, pCookie)) to iVoid
+        Move (CMS_ReleaseActCtx(hActCtx)) to iVoid
+    End_Procedure
+
+    // ---------------------------------------------------------------- the check
+
+    // Checks the program sExe and its COM components; with bLoad also loads them. The findings are in pasReport;
+    // returns 0 when all is OK, 1 when there are problems, 2 when the check could not run.
+    Function DeployCheck String sExe Boolean bLoad Returns Integer
+        tDeployManifest Manifest ExternalManifest
+        String[] asEmpty
+        String sFolder sPlatform sEmbedded sExternal sFile sFilePlatform sSelf sName
+        Boolean bExists bEmbedded bExternal
+        Integer i iCOMFiles iExternalCOM
+
+        Set pasReport  to asEmpty
+        Set piProblems to 0
+
+        Move (Trim(sExe)) to sExe
+        Get vFilePathExists sExe to bExists
+        If (sExe = "" or bExists = False) Begin
+            Send Report (CS_DeployProblem + "The program " + sExe + " was not found.")
+            Function_Return 2
+        End
+        Get ComponentPlatform of ghoManifestFunctionLibrary sExe to sPlatform
+        If (sPlatform = "") Begin
+            Send Report (CS_DeployProblem + sExe + " is not a Windows program file.")
+            Function_Return 2
+        End
+        Move (ParseFolderName(sExe)) to sFolder
+        Move (vFolderFormat(sFolder)) to sFolder
+        Send Report ("Program:  " + sExe + " (" + PlatformText(Self, sPlatform) + ")")
+
+        // The manifest Windows uses: the embedded one first.
+        Get EmbeddedManifestText of ghoManifestFunctionLibrary sExe to sEmbedded
+        Move (sExe + ".manifest") to sExternal
+        Get vFilePathExists sExternal to bExternal
+        Move (Trim(sEmbedded) <> "") to bEmbedded
+        Move (ParseFileName(sExternal)) to sName
+
+        If (bEmbedded) Begin
+            Send Report "Manifest: embedded in the program"
+            Get DeployManifestFromText sEmbedded to Manifest
+            If (bExternal) Begin
+                Get DeployManifest sExternal to ExternalManifest
+                Get DeployCOMFileCount ExternalManifest to iExternalCOM
+                If (iExternalCOM > 0 and DeployCOMFileCount(Self, Manifest) = 0) Begin
+                    Send ReportProblem (sName + " beside the program lists " + String(iExternalCOM) + " COM file(s), but Windows does not read it: the program has a manifest embedded, and that one lists none. Embed the manifest file in the program (COM Manifest Studio: Embed), or the components only work on a PC where they are registered.")
+                End
+                Else Begin
+                    Send Report (CS_DeployNote + sName + " beside the program is not used - Windows reads the embedded manifest.")
+                End
+            End
+        End
+        Else If (bExternal) Begin
+            Send Report ("Manifest: the file " + sName + " beside the program")
+            Get DeployManifest sExternal to Manifest
+        End
+        Else Begin
+            Send Report (CS_DeployProblem + "The program has no manifest, embedded or beside it - there is nothing to check.")
+            Function_Return 2
+        End
+
+        If (Manifest.bRead = False) Begin
+            Send ReportProblem "The manifest is not valid XML - Windows will refuse to start the program."
+            Function_Return 1
+        End
+        If (ArchitectureFitsPlatform(Self, Manifest.sArchitecture, sPlatform) = False) Begin
+            Send ReportProblem ("The manifest is made for processorArchitecture " + Manifest.sArchitecture + ", but the program is " + PlatformText(Self, sPlatform) + ". Create the manifest again for this program.")
+        End
+
+        Get DeployCOMFileCount Manifest to iCOMFiles
+        If (iCOMFiles = 0) Begin
+            Send Report (CS_DeployNote + "The manifest lists no COM files.")
+        End
+        Else Begin
+            Send Report ("COM files the manifest lists: " + String(iCOMFiles))
+        End
+
+        // Each file: there, and built for the program's platform.
+        For i from 0 to (SizeOfArray(Manifest.Files) - 1)
+            Move (sFolder + Manifest.Files[i].sName) to sFile
+            Get vFilePathExists sFile to bExists
+            If (bExists = False) Begin
+                Send ReportProblem (Manifest.Files[i].sName + " is missing: the manifest names it, but it is not at " + sFile)
+            End
+            Else Begin
+                Get ComponentPlatform of ghoManifestFunctionLibrary sFile to sFilePlatform
+                Case Begin
+                    Case (sFilePlatform = "")
+                        Send Report (CS_DeployOK + Manifest.Files[i].sName + " (not a program file - its platform is not checked)")
+                        Case Break
+                    Case (sFilePlatform <> sPlatform)
+                        Send ReportProblem (Manifest.Files[i].sName + " is " + PlatformText(Self, sFilePlatform) + ", the program is " + PlatformText(Self, sPlatform) + ": Windows cannot load it. Ship the " + PlatformText(Self, sPlatform) + " build of the component.")
+                        Case Break
+                    Case Else
+                        Send Report (CS_DeployOK + Manifest.Files[i].sName + " (" + PlatformText(Self, sFilePlatform) + ", " + String(SizeOfArray(Manifest.Files[i].asCLSIDs)) + " classes)")
+                Case End
+            End
+        Loop
+
+        // The load test: only by a process built for the program's platform.
+        If (bLoad and iCOMFiles > 0) Begin
+            Get GetApplicationFileName of ghoApplication to sSelf
+            If (ComponentPlatform(ghoManifestFunctionLibrary, sSelf) <> sPlatform) Begin
+                Send Report (CS_DeployNote + "Load test skipped: a " + PlatformText(Self, sPlatform) + " program can only be load-tested by a " + PlatformText(Self, sPlatform) + " process, and this one is not. The file checks above were made.")
+            End
+            Else If (bEmbedded) Begin
+                Send DeployLoadTest sExe True sFolder Manifest
+            End
+            Else Begin
+                Send DeployLoadTest sExternal False sFolder Manifest
+            End
+        End
+
+        If (piProblems(Self) > 0) Begin
+            Function_Return 1
+        End
+        Function_Return 0
+    End_Function
+
+End_Class
+
+#IFNDEF ghoDeployCheck
+    Global_Variable Handle ghoDeployCheck
+#ENDIF
+
+Object oDeployCheck is a cDeployCheck
+    Move Self to ghoDeployCheck
+End_Object

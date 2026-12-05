@@ -1,0 +1,132 @@
+// oDeployCheck-Tests.pkg - the parts of the Deploy Check (cDeployCheck.pkg) that need no COM component: reading a
+// manifest with its folders and classes, the platform rules, the error codes in words, and the exit codes for a
+// program that is not there or is not a program file. The whole check, with the load test, was run on real
+// programs when it was written (2026-12-05); it needs COM files in place, so it is not repeated here.
+
+Use DFUnit\Fixturing\Fixture.pkg
+Use cDeployCheck.pkg
+
+Object oDeployCheck_Tests is a cTestFixture
+    Set psTestFixtureName to "Deploy Check"
+
+    // A manifest in the temp folder; returns its name.
+    Function WriteTestManifest String sText Returns String
+        String sFile
+        Integer iCh
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFile
+        Move (vFolderFormat(sFile) + "CMS_DeployCheckTest.manifest") to sFile
+        Get Seq_Open_Output_Channel sFile to iCh
+        Write channel iCh sText
+        Send Seq_Close_Channel iCh
+        Function_Return sFile
+    End_Function
+
+    Function TestManifestText Returns String
+        String sText
+        Move '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' to sText
+        Move (sText + '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">') to sText
+        Move (sText + '<assemblyIdentity type="win32" name="Test.App" version="1.0.0.0" processorArchitecture="amd64"/>') to sText
+        Move (sText + '<file name="bin/First.ocx">') to sText
+        Move (sText + '<comClass clsid="{11111111-1111-1111-1111-111111111111}" threadingModel="Apartment"/>') to sText
+        Move (sText + '<comClass clsid="{22222222-2222-2222-2222-222222222222}" threadingModel="Apartment"/>') to sText
+        Move (sText + '</file>') to sText
+        Move (sText + '<file name="Types.tlb"><typelib tlbid="{33333333-3333-3333-3333-333333333333}" version="1.0" helpdir=""/></file>') to sText
+        Move (sText + '<file name="Plain.dll"/>') to sText
+        Move (sText + '</assembly>') to sText
+        Function_Return sText
+    End_Function
+
+    // ---------------------------------------------------------------- DeployManifest
+
+    { Published=True }
+    Procedure Test_DeployManifest_Reads_Files_Folders_And_Classes
+        tDeployManifest Manifest
+        String sFile
+        Integer iVoid
+
+        Get WriteTestManifest (TestManifestText(Self)) to sFile
+        Get DeployManifest of ghoDeployCheck sFile to Manifest
+        Move (vDeleteFile(sFile)) to iVoid
+
+        Send Assert Manifest.bRead "The manifest is read."
+        Send AssertSAreEqual "amd64" Manifest.sArchitecture "The architecture of its assemblyIdentity."
+        Send AssertIAreEqual 3 (SizeOfArray(Manifest.Files)) "Three file elements."
+        Send AssertSAreEqual "bin\First.ocx" Manifest.Files[0].sName "The folder is kept, with a backslash."
+        Send AssertIAreEqual 2 (SizeOfArray(Manifest.Files[0].asCLSIDs)) "Two classes."
+        Send AssertSAreEqual "{22222222-2222-2222-2222-222222222222}" Manifest.Files[0].asCLSIDs[1] "The second class."
+        Send Assert Manifest.Files[1].bCOM "A file with a typelib is a COM file."
+        Send AssertIAreEqual 0 (SizeOfArray(Manifest.Files[1].asCLSIDs)) "A type library has no classes."
+        Send AssertFalse Manifest.Files[2].bCOM "A plain file is not a COM file."
+        Send AssertIAreEqual 2 (DeployCOMFileCount(ghoDeployCheck, Manifest)) "Two COM files."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_DeployManifestFromText_Reads_The_Same
+        tDeployManifest Manifest
+        Get DeployManifestFromText of ghoDeployCheck (TestManifestText(Self)) to Manifest
+        Send Assert Manifest.bRead "The manifest is read."
+        Send AssertIAreEqual 3 (SizeOfArray(Manifest.Files)) "Three file elements."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_DeployManifest_Not_XML_Is_Not_Read
+        tDeployManifest Manifest
+        String sFile
+        Integer iVoid
+
+        Get WriteTestManifest "<assembly><file name=" to sFile
+        Get DeployManifest of ghoDeployCheck sFile to Manifest
+        Move (vDeleteFile(sFile)) to iVoid
+        Send AssertFalse Manifest.bRead "Broken XML is not read."
+    End_Procedure
+
+    // ---------------------------------------------------------------- the platform
+
+    { Published=True }
+    Procedure Test_ArchitectureFitsPlatform
+        Send Assert      (ArchitectureFitsPlatform(ghoDeployCheck, "x86", "x86"))   "x86 fits a 32-bit program."
+        Send Assert      (ArchitectureFitsPlatform(ghoDeployCheck, "X86", "x86"))   "The case does not matter."
+        Send Assert      (ArchitectureFitsPlatform(ghoDeployCheck, "amd64", "x64")) "amd64 fits a 64-bit program."
+        Send Assert      (ArchitectureFitsPlatform(ghoDeployCheck, "", "x64"))      "No architecture fits any program."
+        Send Assert      (ArchitectureFitsPlatform(ghoDeployCheck, "*", "x86"))     "* fits any program."
+        Send AssertFalse (ArchitectureFitsPlatform(ghoDeployCheck, "x86", "x64"))   "x86 does not fit a 64-bit program."
+        Send AssertFalse (ArchitectureFitsPlatform(ghoDeployCheck, "amd64", "x86")) "amd64 does not fit a 32-bit program."
+    End_Procedure
+
+    // ---------------------------------------------------------------- the errors in words
+
+    { Published=True }
+    Procedure Test_HResultHex
+        Send AssertSAreEqual "0x80040154" (HResultHex(ghoDeployCheck, -2147221164)) "REGDB_E_CLASSNOTREG."
+        Send AssertSAreEqual "0x800700C1" (HResultHex(ghoDeployCheck, -2147024703)) "ERROR_BAD_EXE_FORMAT."
+        Send AssertSAreEqual "0x00000000" (HResultHex(ghoDeployCheck, 0))           "S_OK."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_HResultText_Names_The_Platform_Error
+        String sText
+        Get HResultText of ghoDeployCheck -2147024703 to sText
+        Send Assert (sText contains "another platform") "Bad exe format is a platform error."
+        Send Assert (sText contains "0x800700C1") "With the code."
+    End_Procedure
+
+    // ---------------------------------------------------------------- DeployCheck exit codes
+
+    { Published=True }
+    Procedure Test_DeployCheck_Missing_Program_Is_2
+        Integer iResult
+        Get DeployCheck of ghoDeployCheck "C:\No\Such\Folder\NoProgram.exe" False to iResult
+        Send AssertIAreEqual 2 iResult "A program that is not there cannot be checked."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_DeployCheck_Not_A_Program_Is_2
+        Integer iResult iVoid
+        String sFile
+        Get WriteTestManifest "not a program" to sFile
+        Get DeployCheck of ghoDeployCheck sFile False to iResult
+        Move (vDeleteFile(sFile)) to iVoid
+        Send AssertIAreEqual 2 iResult "A file that is not a program file cannot be checked."
+    End_Procedure
+
+End_Object

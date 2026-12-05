@@ -88,6 +88,13 @@ Object oApplication is a cRDCApplication
     Property String  psBuildLog      ""
     Property String  psBuildArgError ""
 
+    /* THE DEPLOY CHECK - COMManifestStudio.exe /check <program.exe> [/load] [/log <file>] (2026-12-05). Read by
+       ReadBuildSwitches as /build is, and run by OnStartup (RunDeployCheck) the same way: no window, and the program
+       ends with the check's exit code - 0 all OK, 1 problems found, 2 the check could not run. The program and the
+       log are kept in psBuildExe and psBuildLog. See cDeployCheck.pkg. */
+    Property Boolean pbCheckMode     False
+    Property Boolean pbCheckLoad     False
+
     // Various object handles:
     Property Handle phoMainPromptObject
     Property Handle phoManifestPathObject
@@ -119,16 +126,25 @@ Object oApplication is a cRDCApplication
 
     // The /build command line: the program, /copy, /compile, /embed, /log <file>. /quiet is accepted and changes nothing - a
     // build never shows a window. Anything else is an error the build reports, rather than a guess.
+    // The /check command line (pbCheckMode set first): the program, /load, /log <file>, /quiet.
     Procedure ReadBuildSwitches Handle hoCmdLine
         Integer iArgs i
         String sArg
+        Boolean bCheck
 
-        Set pbBuildMode to True
+        Get pbCheckMode to bCheck
+        Set pbBuildMode to (not(bCheck))
         Get CountOfArgs of hoCmdLine to iArgs
         For i from 2 to iArgs
             Get Argument of hoCmdLine i to sArg
             Move (Trim(sArg)) to sArg
             Case Begin
+                Case (Lowercase(sArg) = "/load" and bCheck)
+                    Set pbCheckLoad to True
+                    Case Break
+                Case (bCheck and (Lowercase(sArg) = "/copy" or Lowercase(sArg) = "/embed" or Lowercase(sArg) = "/compile"))
+                    Set psBuildArgError to (sArg + " is a /build switch - /check only checks, it changes nothing")
+                    Case Break
                 Case (Lowercase(sArg) = "/copy")
                     Set pbBuildCopy to True
                     Case Break
@@ -158,7 +174,12 @@ Object oApplication is a cRDCApplication
             Case End
         Loop
         If (psBuildExe(Self) = "" and psBuildArgError(Self) = "") Begin
-            Set psBuildArgError to "no program on the command line. Use: COMManifestStudio.exe /build <program.exe> [/copy] [/compile] [/embed] [/log <file>]"
+            If (bCheck) Begin
+                Set psBuildArgError to "no program on the command line. Use: COMManifestStudio.exe /check <program.exe> [/load] [/log <file>]"
+            End
+            Else Begin
+                Set psBuildArgError to "no program on the command line. Use: COMManifestStudio.exe /build <program.exe> [/copy] [/compile] [/embed] [/log <file>]"
+            End
         End
     End_Procedure
 
@@ -175,6 +196,10 @@ Object oApplication is a cRDCApplication
         Get Argument of hoCmdLine 1 to sArgument
 
         If (Lowercase(sArgument) = "/build") Begin
+            Send ReadBuildSwitches hoCmdLine
+        End
+        Else If (Lowercase(sArgument) = "/check") Begin
+            Set pbCheckMode to True
             Send ReadBuildSwitches hoCmdLine
         End
         Else If (sArgument <> "") Begin
@@ -246,6 +271,7 @@ Use oDEOEditContextMenu.pkg
 // the ghoApplication object.
 //Use cManifestIniFile.pkg
 Use cManifestFunctionLibrary.pkg
+Use cDeployCheck.pkg
 
 /* THE THEME (Settings > Theme, 2026-11-14): Light, Dark or Follow Windows, read once as the program starts - here,
    when the ini file can be read and before the windows are built, as the dashboard's FlexTron pages and the command
@@ -717,6 +743,19 @@ Object oMain is a Panel
                         Function_Return (sProgramName <> "")
                     End_Function
                 End_Object
+
+                // The Deploy Check (DeployCheck.dg, 2026-12-05): any program, by default the one whose manifest is open.
+                Object oDeployCheck_MenuItem is a cCJMenuItem
+                    Set psCaption to "&Deploy check..."
+                    Set psDescription to "Checks a program as it will be shipped: its manifest's COM files are there, built for its platform, and load"
+                    Set psImage to "FragmentCheck.ico"
+                    Set pbControlBeginGroup to True
+
+                    Procedure OnExecute Variant vCommandBarControl
+                        Forward Send OnExecute vCommandBarControl
+                        Send DoDeployCheck of (Client_Id(ghoCommandBars))
+                    End_Procedure
+                End_Object
             End_Object
 
             Object oFragments_Menu is a cCJMenuItem
@@ -1125,6 +1164,25 @@ Object oMain is a Panel
             End_Object
         End_Object
 
+        // The Deploy Check on a toolbar of its own, with its name beside the icon: Nils 2026-12-05 found it hard to find
+        // in the Manifest menu alone.
+        Object oCheckToolBar is a cCJToolbar
+            Set psTitle to "Check Toolbar"
+
+            Object oDeployCheckToolItem is a cCJMenuItem
+                Set psCaption to "Deploy check"
+                Set psToolTip to "Deploy check"
+                Set psDescription to "Checks a program as it will be shipped: its manifest's COM files are there, built for its platform, and load"
+                Set psImage to "FragmentCheck.ico"
+                Set peControlStyle to xtpButtonIconAndCaption
+
+                Procedure OnExecute Variant vCommandBarControl
+                    Forward Send OnExecute vCommandBarControl
+                    Send DoDeployCheck of (Client_Id(ghoCommandBars))
+                End_Procedure
+            End_Object
+        End_Object
+
         /* THE PROGRAM'S OWN TOOLBAR, as RDC Tools' other programs have it (DFRefactorFT's oExit_toolbar), at the right
            of the row (stStretchShared): About, a coffee, GitHub's page for a suggestion or a bug report, the help - a
            split button, its list the Help menu's - and Exit (Nils 2026-11-14). */
@@ -1263,6 +1321,7 @@ Object oMain is a Panel
         Use CreateManifestFragmentFile.dg
         Use CreateFragmentFilesFromFolder.dg
         Use CreateNewProject.dg
+        Use DeployCheck.dg
         Use DbMergerViewNew.vw  
         Use ProgramSetup.dg
         
@@ -1308,9 +1367,8 @@ Object oBuildErrors is a cObject
 End_Object
 
 Procedure RunUnattendedBuild
-    String[] asLog
-    String sExe sLog sError
-    Integer iBuildExit iCh i iLast iRet
+    String sExe sError
+    Integer iBuildExit iRet
 
     Move (oBuildErrors(Desktop)) to Error_Object_Id
     Set pbUnattended of ghoManifestFunctionLibrary to True
@@ -1325,8 +1383,17 @@ Procedure RunUnattendedBuild
         Get UnattendedBuild of ghoManifestFunctionLibrary sExe (pbBuildCopy(ghoApplication)) (pbBuildCompile(ghoApplication)) (pbBuildEmbed(ghoApplication)) to iBuildExit
     End
     Send UnattendedLog of ghoManifestFunctionLibrary ("RESULT=" + (If(iBuildExit = 0, "SUCCESS", "FAILED")) + "  ExitCode=" + String(iBuildExit))
+    Send WriteUnattendedLogFile sExe "manifest-build"
+    Move (TerminateProcessEf(-1, iBuildExit)) to iRet
+End_Procedure
 
-    // The log: where /log says, else beside the program as <program>.manifest-build.log, else in this program's folder.
+// The unattended log written to a file: where /log says, else beside the program as <program>.<sKind>.log, else in this
+// program's folder as COMManifestStudio-<sKind>.log.
+Procedure WriteUnattendedLogFile String sExe String sKind
+    String[] asLog
+    String sLog
+    Integer iCh i iLast
+
     Get psBuildLog of ghoApplication to sLog
     If (sLog = "") Begin
         If (sExe <> "") Begin
@@ -1334,10 +1401,10 @@ Procedure RunUnattendedBuild
             If (Lowercase(Right(sLog, 4)) = ".exe") Begin
                 Move (Left(sLog, (Length(sLog) - 4))) to sLog
             End
-            Move (sLog + ".manifest-build.log") to sLog
+            Move (sLog + "." + sKind + ".log") to sLog
         End
         Else Begin
-            Move (vFolderFormat(psProgramPath(phoWorkspace(ghoApplication))) + "COMManifestStudio-build.log") to sLog
+            Move (vFolderFormat(psProgramPath(phoWorkspace(ghoApplication))) + "COMManifestStudio-" + sKind + ".log") to sLog
         End
     End
     Get pasUnattendedLog of ghoManifestFunctionLibrary to asLog
@@ -1351,8 +1418,38 @@ Procedure RunUnattendedBuild
         Close_Output channel iCh
         Send Seq_Release_Channel iCh
     End
+End_Procedure
 
-    Move (TerminateProcessEf(-1, iBuildExit)) to iRet
+/* THE DEPLOY CHECK (/check, 2026-12-05) - run as the unattended build is: no window, runtime errors to the log
+   (oBuildErrors), the report written to <program>.deploy-check.log (or /log), and the program ends with the check's
+   exit code. See cDeployCheck.pkg. */
+Procedure RunDeployCheck
+    String[] asReport
+    String sExe sError
+    Integer iCheckExit i iRet
+
+    Move (oBuildErrors(Desktop)) to Error_Object_Id
+    Set pbUnattended of ghoManifestFunctionLibrary to True
+    Send UnattendedLog of ghoManifestFunctionLibrary ("COM Manifest Studio - deploy check, " + String(CurrentDateTime()))
+    Get psBuildExe      of ghoApplication to sExe
+    Get psBuildArgError of ghoApplication to sError
+    If (sError <> "") Begin
+        Send UnattendedLog of ghoManifestFunctionLibrary ("FAILED: " + sError)
+        Move 2 to iCheckExit
+    End
+    Else Begin
+        Get DeployCheck of ghoDeployCheck sExe (pbCheckLoad(ghoApplication)) to iCheckExit
+        Get pasReport of ghoDeployCheck to asReport
+        For i from 0 to (SizeOfArray(asReport) - 1)
+            Send UnattendedLog of ghoManifestFunctionLibrary asReport[i]
+        Loop
+        If (pbCheckLoad(ghoApplication) = False and iCheckExit <> 2) Begin
+            Send UnattendedLog of ghoManifestFunctionLibrary "(No load test: add /load to have Windows load each component from the manifest.)"
+        End
+    End
+    Send UnattendedLog of ghoManifestFunctionLibrary ("RESULT=" + (If(iCheckExit = 0, "PASSED", If(iCheckExit = 1, "PROBLEMS", "NOT CHECKED"))) + "  ExitCode=" + String(iCheckExit))
+    Send WriteUnattendedLogFile sExe "deploy-check"
+    Move (TerminateProcessEf(-1, iCheckExit)) to iRet
 End_Procedure
 
 Procedure OnStartup
@@ -1360,6 +1457,10 @@ Procedure OnStartup
 
     If (pbBuildMode(ghoApplication) = True) Begin
         Send RunUnattendedBuild
+        Procedure_Return
+    End
+    If (pbCheckMode(ghoApplication) = True) Begin
+        Send RunDeployCheck
         Procedure_Return
     End
     Get IniFileValue of ghoManifestIniFile (psSectionName(ghoManifestIniFile)) CS_FirstTimeUsageText CS_BooleanYes to sValue

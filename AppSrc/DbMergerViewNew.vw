@@ -1173,6 +1173,8 @@ Object oDbMerger_vw is a cRDCDbView
         // colour, so it is drawn in the text colour and follows the theme (Nils 2026-11-19).
         Move (DashButtonHtml(Self, "compile", "compile", "Compile", "Compile the program with the DataFlex version of its workspace (Ctrl+F9)", True, (bReady and bSource and not(bCompiled)))) to sButtons
         Move (sButtons + DashButtonHtml(Self, "run", CS_GlyphPlay, "Run", "Start the program (Ctrl+R)", bManifest, (bReady and bCompiled))) to sButtons
+        // The Deploy Check (DeployCheck.dg, 2026-12-05): the program as it will be shipped - any program, so always on.
+        Move (sButtons + DashButtonHtml(Self, "deploycheck", "", "Deploy check", "Check the program as it will be shipped: its COM files there, built for its platform, and loading", True, False)) to sButtons
         Get StepCardHtml 5 "Test run" (If(bReady, "Ready", "To do")) sText sButtons False bReady False to sCard
         Move (sHtml + sCard + CS_DivEnd) to sHtml
 
@@ -1299,6 +1301,9 @@ Object oDbMerger_vw is a cRDCDbView
                 Case Break
             Case (sId = "run")
                 Send DoPreRunProgram
+                Case Break
+            Case (sId = "deploycheck")
+                Send DoDeployCheck of (Client_Id(ghoCommandBars))
                 Case Break
             Case (sId = "create")
                 Send Popup of (oCreateManifestFragmentFile(Client_Id(ghoCommandBars)))
