@@ -2491,6 +2491,59 @@ Class cManifestFunctionLibrary is a cObject
         End
     End_Procedure
 
+    /* EMBED BY COMPILING (Nils 2026-12-05). Embedding with mt.exe rewrites a finished program file, and that is what
+       some malware does: Windows Defender took mt.exe's rewrite of a DataFlex program for Worm:Win32/Mofksys!pz, on
+       more than one program. The compiler does not have the problem - with 'Embed manifest file' on in the project
+       settings (EmbedManifestFile=1 in its .cfg) it puts AppSrc\<program>.exe.manifest in the program as it builds it.
+       So when that is the manifest file shown - the program's source is found, its .cfg embeds the manifest, and the
+       manifest file is in the source's own folder - Embed compiles the program instead, and checks afterwards that
+       the new program carries the manifest's COM classes. Any other case is embedded by mt.exe, as before. The
+       unattended /embed stays mt.exe; /compile is the unattended way to compile. */
+    Function EmbedByCompiling Returns Boolean
+        String sSrc sSrcFolder sPath
+        Integer iEmbeds
+        If (pbUnattended(Self)) Begin
+            Function_Return False
+        End
+        Get ProgramSourceFile to sSrc
+        If (sSrc = "") Begin
+            Function_Return False
+        End
+        Get ProgramCfgEmbedsManifest sSrc to iEmbeds
+        If (iEmbeds <> 1) Begin
+            Function_Return False
+        End
+        Move (Left(sSrc, (Length(sSrc) - Length(ParseFileName(sSrc))))) to sSrcFolder
+        Get psTargetPath to sPath
+        Function_Return (Lowercase(vFolderFormat(sPath)) = Lowercase(vFolderFormat(sSrcFolder)))
+    End_Function
+
+    // Embed, by compiling the program (EmbedByCompiling): asked first, then the compile, then what the new program
+    // carries.
+    Procedure EmbedManifestByCompiling
+        String sExePath sExeName sManifest
+        Integer iRetval iState
+        Boolean bCompressed
+        Get psExeFilePath      to sExePath
+        Get vFolderFormat sExePath to sExePath
+        Get psExeFileName      to sExeName
+        Move (vFolderFormat(psTargetPath(Self)) + psManifestFileName(Self)) to sManifest
+
+        Get AskYesNo ("The manifest is put in" * sExeName * "by compiling the program: its project settings embed the manifest file, so the compiler builds it into the program.\n\nNo tool changes the finished program file - antivirus programs can take that for malware.\n\nCompile now?") "" MBR_Yes to iRetval
+        If (iRetval <> MBR_Yes) Begin
+            Procedure_Return
+        End
+        Send CompileProgram
+        Get EmbeddedManifestState (sExePath + sExeName) sManifest (&bCompressed) to iState
+        If (iState = CI_EmbedSame) Begin
+            Set pbStepOk to True
+            Send Inform ("Done! The program was compiled, and" * sExeName * "now carries the manifest, with the same COM classes as:\n" + sManifest)
+        End
+        Else Begin
+            Send Inform ("The program does not carry the manifest's COM classes, so it was not compiled, or not into:\n" + sExePath + sExeName + "\n\nIf the compiler's window showed errors, correct them and try again.")
+        End
+    End_Procedure
+
     Procedure EmbedManifestInProgram
         String sPath sExePath sManifestFileName sExeName sCurrProgPath sParams sText sValue
         String[] asOutput
@@ -2505,6 +2558,17 @@ Class cManifestFunctionLibrary is a cObject
         Get vFilePathExists (sPath + sManifestFileName) to bExist
         If (bExist = False) Begin
             Send Inform "Please select a manifest file first, then try again."
+            Procedure_Return
+        End
+
+        // The compiler embeds it, when the program's settings let it: nothing then rewrites the finished program.
+        If (EmbedByCompiling(Self)) Begin
+            Get IsAppRunning (sExePath + sExeName) to bBusy
+            If (bBusy = True) Begin
+                Send Inform ("The program:\n" + (sExePath + sExeName) * "\nis running and cannot be compiled.\nPlease close it and try again.")
+                Procedure_Return
+            End
+            Send EmbedManifestByCompiling
             Procedure_Return
         End
 
