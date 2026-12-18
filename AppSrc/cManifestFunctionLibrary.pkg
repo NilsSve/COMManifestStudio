@@ -3321,29 +3321,30 @@ Class cManifestFunctionLibrary is a cObject
     End_Function
 
     // Takes a string as argument.
-    // Returns: True if all is numeric.
-    //          False if string contains any other character than digits.
+    // Returns: True if the string, with the spaces round it trimmed, is a whole number: digits, with at most
+    //          one minus sign in front of them.
+    //          False for anything else - an empty string, a minus sign alone or anywhere but first, or any
+    //          other character.
     Function IsNumeric Global String sValue Returns Boolean
-        Boolean bOk
         Integer iLen iCount
         String sChar
 
         Move (Trim(sValue))   to sValue
         Move (Length(sValue)) to iLen
-        If (not(iLen)) Begin
+        If (Left(sValue, 1) = "-") Begin
+            Move (iLen - 1) to iLen
+            Move (Right(sValue, iLen)) to sValue
+        End
+        If (iLen = 0) Begin
             Function_Return False
         End
-        Move True to bOk
         For iCount from 1 to iLen
             Move (Mid(sValue, 1, iCount)) to sChar
-            If (not("-0123456789" contains sChar)) Begin
-                Move (False) to bOk
-            End
-            If (not(bOk)) Begin
-                Move iLen to iCount // End loop
+            If (not("0123456789" contains sChar)) Begin
+                Function_Return False
             End
         Loop
-        Function_Return bOk
+        Function_Return True
     End_Function
 
     // Returns the name of the manifest fragment file for a COM component (no path):

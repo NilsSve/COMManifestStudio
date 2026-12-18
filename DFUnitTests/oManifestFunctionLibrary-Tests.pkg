@@ -330,13 +330,11 @@ Object oManifestFunctionLibrary_Tests is a cTestFixture
         Send AssertFalse (IsNumeric(""))       "Empty."
     End_Procedure
 
-    // Shows a bug: the character check accepts a minus sign without any digits.
     { Published=True }
     Procedure Test_IsNumeric_OnlyMinusSign
         Send AssertFalse (IsNumeric("-")) "A minus sign alone is not a number."
     End_Procedure
 
-    // Shows a bug: the character check accepts multiple minus signs.
     { Published=True }
     Procedure Test_IsNumeric_MultipleMinusSigns
         Send AssertFalse (IsNumeric("--12")) "A number has at most one leading minus sign."
