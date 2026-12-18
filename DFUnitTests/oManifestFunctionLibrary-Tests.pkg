@@ -1562,7 +1562,7 @@ Object oManifestFunctionLibrary_Tests is a cTestFixture
     Procedure Test_EmbedByCompiling
         Handle hoSubject
         Boolean bResult
-        String sSavedManifest sSavedTarget
+        String sSavedManifest sSavedTarget sSourceFolder
 
         Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
 
@@ -1576,7 +1576,12 @@ Object oManifestFunctionLibrary_Tests is a cTestFixture
         Get psTargetPath of hoSubject to sSavedTarget
         Set pbUnattended of hoSubject to False
         Set psManifestFileName of hoSubject to "UnitTests.exe.manifest"
-        Set psTargetPath of hoSubject to "C:\Projects\DF20\COMManifestStudio\AppSrc\"
+        // the workspace's own source folder, where UnitTests.src and UnitTests.cfg are - not a fixed path, which
+        // failed on any other computer
+        Get psAppSrcPath of (phoWorkspace(ghoApplication)) to sSourceFolder
+        Get PathAtIndex of (phoWorkspace(ghoApplication)) sSourceFolder 1 to sSourceFolder
+        Move (vFolderFormat(sSourceFolder)) to sSourceFolder
+        Set psTargetPath of hoSubject to sSourceFolder
         Get EmbedByCompiling of hoSubject to bResult
         Send Assert (bResult = True) "The compiler embeds the manifest from its source folder."
 
@@ -1585,7 +1590,7 @@ Object oManifestFunctionLibrary_Tests is a cTestFixture
         Send Assert (bResult = False) "A program without a source file cannot be embedded by compiling."
         Set psManifestFileName of hoSubject to "UnitTests.exe.manifest"
 
-        Set psTargetPath of hoSubject to "C:\Projects\DF20\COMManifestStudio\AppSrc\OtherFolder\"
+        Set psTargetPath of hoSubject to (sSourceFolder + "OtherFolder\")
         Get EmbedByCompiling of hoSubject to bResult
         Send Assert (bResult = False) "A manifest outside the source folder is not embedded by compiling."
 
@@ -1826,7 +1831,9 @@ Object oManifestFunctionLibrary_MoreTests4 is a cTestFixture
         Boolean bSourceExists bBackupExists
 
         Get Create (RefClass(cManifestFunctionLibraryTest)) to hoSubject
-        Move "C:\Projects\DF20\COMManifestStudio\DFUnitTests\" to sPath
+        // in the temp folder: a fixed path to the workspace failed on any other computer
+        Get vGetTempPath to sPath
+        Move (vFolderFormat(sPath)) to sPath
         Move "UnitTestBackupTarget.txt" to sFileName
         Move (sPath + sFileName) to sSource
         Move (sPath + "UnitTestBackupTarget-20000101-000000.txt") to sBackup
