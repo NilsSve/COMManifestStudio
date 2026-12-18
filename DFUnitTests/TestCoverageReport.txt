@@ -1,0 +1,191 @@
+Test coverage of COMManifestStudio - which methods to unit test first.
+Workspace: C:\Projects\DF20\COMManifestStudio\COMManifestStudio.sws
+
+63% tested: the tests call 97 of the 152 methods worth a test - a method can have more than one test (coverage file written 2026-12-17). The SUMMARY is at the end.
+
+Coverage files read (the methods the tests called):
+  C:\Projects\DF20\COMManifestStudio\Programs\UnitTests.coverage.txt   (written 2026-12-17 20:46:06,17)
+A method is matched by its name, so two classes with a method of the same name count as one. A method that only
+runs while the program starts is not counted as called. "Called from" counts the code lines in the workspace that
+name the method: an event the runtime sends has none. The SUMMARY is at the end.
+
+HARD TO TEST WITH DFUNIT - methods called by a test, of all, per file
+     19 of 38   AppSrc\cConfigureWizard.pkg
+     24 of 57   AppSrc\cDbWizardWinXPStyle.pkg
+      0 of 9    AppSrc\CheckManifests.dg
+      2 of 22   AppSrc\cManifestCheckboxCJGrid.pkg
+      0 of 13   AppSrc\COMComponents.dg
+      0 of 78   AppSrc\COMManifestStudio.src
+      1 of 19   AppSrc\CreateFragmentFilesFromFolder.dg
+      1 of 10   AppSrc\CreateManifestFragmentFile.dg
+      0 of 43   AppSrc\CreateNewProject.dg
+     17 of 66   AppSrc\cWizard.pkg
+      2 of 2    AppSrc\cWizardLeftSideButtons.pkg
+      1 of 60   AppSrc\DbMergerViewNew.vw
+      1 of 10   AppSrc\DeployCheck.dg
+      0 of 11   AppSrc\DownloadFiles.dg
+      0 of 4    AppSrc\DuplicateTypeLibsExplained.dg
+      0 of 7    AppSrc\FirstTimeUsage.dg
+      0 of 15   AppSrc\FragmentFilesSelection.sl
+      0 of 5    AppSrc\HelpDialog.dg
+      0 of 1    AppSrc\ImageViewer.dg
+      0 of 3    AppSrc\ManHdr.sl
+      0 of 4    AppSrc\oRichEditFind.dg
+      0 of 6    AppSrc\oRichEditFindReplace.dg
+      1 of 26   AppSrc\ProgramSetup.dg
+      0 of 5    AppSrc\SendSharedFilesDialog.dg
+      0 of 21   AppSrc\Setup2.dg
+      1 of 23   AppSrc\SetupNew.dg
+      2 of 28   AppSrc\Test.dg
+      0 of 6    AppSrc\VdfCmdUtil.src
+  592 methods in 28 files.
+
+NEED MORE TESTS - many branches, few tests: the 10 with the most branches per test
+  A test calls each of them, but it has more If, Case and loop branches than tests that call it by name -
+  themselves or through a helper in their test file. Counted, not measured: which branches a test takes is
+  not known. 3. Add more tests asks an AI coding tool for them.
+
+  1. AppSrc\cManifestFunctionLibrary.pkg  Ln 5028  Function TranslateStatusContentToString Integer iStatus Returns String   [class cManifestFunctionLibrary]
+       23 decisions, 2 tests call it.
+  2. AppSrc\cManifestFunctionLibrary.pkg  Ln 4809  Function UnattendedBuild String sExe Boolean bCopy Boolean bCompile Boolean bEmbed Returns Integer   [class cManifestFunctionLibrary]
+       17 decisions, 1 test calls it.
+  3. AppSrc\cDeployCheck.pkg  Ln 402  Function DeployCheck String sExe Boolean bLoad Returns Integer   [class cDeployCheck]
+       17 decisions, 2 tests call it.
+  4. AppSrc\cManifestFunctionLibrary.pkg  Ln 5448  Function WorkspaceFileVersion String sSwsFile String sSrcFile Boolean ByRef bListed Returns String   [class cManifestFunctionLibrary]
+       16 decisions, 2 tests call it.
+  5. AppSrc\cManifestFunctionLibrary.pkg  Ln 1215  Function CopyCOMComponents String[] ByRef asFragmentFiles String[] ByRef asFiles Returns Boolean   [class cManifestFunctionLibrary]
+       15 decisions, 2 tests call it.
+  6. AppSrc\cManifestFunctionLibrary.pkg  Ln 4265  Function RegisterCOMComponents String sCOMPath String[] asComponents Integer[] ByRef iExitCodes String ByRef sMessage Returns Boolean   [class cManifestFunctionLibrary]
+       13 decisions, 1 test calls it.
+  7. AppSrc\cDeployCheck.pkg  Ln 107  Function DeployManifest String sManifestFile Returns tDeployManifest   [class cDeployCheck]
+       11 decisions, 2 tests call it.
+  8. AppSrc\cManifestFunctionLibrary.pkg  Ln 3537  Function ManifestCOMFiles String sManifestFile Returns tManifestCOMFile[]   [class cManifestFunctionLibrary]
+       10 decisions, 2 tests call it.
+  9. AppSrc\cManifestFunctionLibrary.pkg  Ln 1853  Function FragmentPlatformMismatches String sExePath String sPlatform String[] ByRef asFiles Returns String   [class cManifestFunctionLibrary]
+       9 decisions, 1 test calls it.
+ 10. AppSrc\cManifestFunctionLibrary.pkg  Ln 1748  Function ComponentPlatform String sFileName Returns String   [class cManifestFunctionLibrary]
+       10 decisions, 3 tests call it.
+
+THE 55 METHODS TO TEST FIRST - the most risk without a test
+  Risk: the more a method decides (If, Case, loops) - and the longer such a method is - times the places that call it.
+
+  1. AppSrc\cCJRTFToolBarButton.pkg  Ln 16  Procedure Set pbEnabled Boolean bChangeTo   [class cCJRTFToolBarButton]
+       5 lines, 1 decision, called from 12 places.
+  2. AppSrc\cManifestCheckboxCJGrid.pkg  Ln 51  Function IsChecked Returns Boolean   [class cManifestCJCheckBoxGridMenuItem]
+       16 lines, 3 decisions, no call found in the selected files.
+  3. AppSrc\cManifestIniFile.pkg  Ln 175  Procedure OnStartup
+       8 lines, 0 decisions, called from 12 places.
+  4. AppSrc\ManifestIniFile.pkg  Ln 67  Function IniFileValue String sSection String sValueName String sDefaultValue Returns String   [class cManifestIniFile]
+       7 lines, 0 decisions, called from 42 places.
+  5. AppSrc\ManifestIniFile.pkg  Ln 54  Procedure Set IniFileValue String sSection String sValueName String sValue   [class cManifestIniFile]
+       6 lines, 0 decisions, called from 42 places.
+  6. AppSrc\cManifestFunctionLibrary.pkg  Ln 5816  Procedure OnStartup
+       5 lines, 0 decisions, called from 12 places.
+  7. AppSrc\ManifestIniFile.pkg  Ln 188  Procedure OnStartup
+       5 lines, 0 decisions, called from 12 places.
+  8. AppSrc\cManifestIniFile.pkg  Ln 87  Function IniFileValueBase64 String sSection String sValueName String sDefaultValue Returns String   [class cManifestIniFile]
+       12 lines, 1 decision, no call found in the selected files.
+  9. AppSrc\ManifestIniFile.pkg  Ln 100  Function IniFileValueBase64 String sSection String sValueName String sDefaultValue Returns String   [class cManifestIniFile]
+       12 lines, 1 decision, no call found in the selected files.
+ 10. AppSrc\cManifestIniFile.pkg  Ln 68  Procedure Set IniFileValueBase64 String sSection String sValueName String sValue   [class cManifestIniFile]
+       11 lines, 1 decision, no call found in the selected files.
+ 11. AppSrc\oRTFTypeFaceBand.pkg  Ln 115  Procedure OnUpdate
+       9 lines, 1 decision, no call found in the selected files.
+ 12. AppSrc\oRTFButtonBand.pkg  Ln 655  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 13. AppSrc\oRTFButtonBand.pkg  Ln 692  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 14. AppSrc\oRTFButtonBand.pkg  Ln 729  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 15. AppSrc\oRTFButtonBand.pkg  Ln 772  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 16. AppSrc\oRTFButtonBand.pkg  Ln 804  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 17. AppSrc\oRTFButtonBand.pkg  Ln 836  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 18. AppSrc\oRTFButtonBand.pkg  Ln 868  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 19. AppSrc\oRTFButtonBand.pkg  Ln 900  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 20. AppSrc\oRTFButtonBand.pkg  Ln 932  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 21. AppSrc\oRTFButtonBand.pkg  Ln 995  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 22. AppSrc\oRTFButtonBand.pkg  Ln 1027  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 23. AppSrc\oRTFButtonBand.pkg  Ln 1059  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 24. AppSrc\oRTFButtonBand.pkg  Ln 1091  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 25. AppSrc\oRTFButtonBand.pkg  Ln 1123  Function IsChecked Returns Boolean
+       8 lines, 1 decision, no call found in the selected files.
+ 26. DDSrc\cManHdrDataDictionary.dd  Ln 82  Procedure Creating   [class cManHdrDataDictionary]
+       8 lines, 1 decision, no call found in the selected files.
+ 27. AppSrc\oRTFButtonBand.pkg  Ln 48  Function IsChecked Returns Boolean
+       7 lines, 1 decision, no call found in the selected files.
+ 28. AppSrc\oRTFButtonBand.pkg  Ln 82  Function IsChecked Returns Boolean
+       7 lines, 1 decision, no call found in the selected files.
+ 29. AppSrc\oRTFButtonBand.pkg  Ln 114  Function IsChecked Returns Boolean
+       7 lines, 1 decision, no call found in the selected files.
+ 30. AppSrc\oRTFButtonBand.pkg  Ln 150  Function IsChecked Returns Boolean
+       7 lines, 1 decision, no call found in the selected files.
+ 31. AppSrc\oRTFButtonBand.pkg  Ln 186  Function IsChecked Returns Boolean
+       7 lines, 1 decision, no call found in the selected files.
+ 32. AppSrc\oRTFButtonBand.pkg  Ln 220  Function IsChecked Returns Boolean
+       7 lines, 1 decision, no call found in the selected files.
+ 33. AppSrc\oRTFButtonBand.pkg  Ln 254  Function IsChecked Returns Boolean
+       7 lines, 1 decision, no call found in the selected files.
+ 34. AppSrc\oRTFButtonBand.pkg  Ln 288  Function IsChecked Returns Boolean
+       7 lines, 1 decision, no call found in the selected files.
+ 35. AppSrc\ActLikeSDI.pkg  Ln 11  Procedure Activating Returns Integer
+       10 lines, 0 decisions, no call found in the selected files.
+ 36. AppSrc\ManifestIniFile.pkg  Ln 82  Procedure Set IniFileValueBase64 String sSection String sValueName String sValue   [class cManifestIniFile]
+       10 lines, 0 decisions, no call found in the selected files.
+ 37. AppSrc\cManifestCheckboxCJGrid.pkg  Ln 158  Procedure OnCreate   [class cManifestCheckBoxContextMenu]
+       6 lines, 0 decisions, no call found in the selected files.
+ 38. AppSrc\cCJRTFMenuItem.pkg  Ln 15  Function IsEnabled Returns Boolean   [class cCJRTFMenuItem]
+       4 lines, 0 decisions, no call found in the selected files.
+ 39. AppSrc\cCJRTFToolBarButton.pkg  Ln 25  Function IsEnabled Returns Boolean   [class cCJRTFToolBarButton]
+       4 lines, 0 decisions, no call found in the selected files.
+ 40. AppSrc\oRTFTypeFaceBand.pkg  Ln 129  Function IsEnabled Returns Boolean
+       4 lines, 0 decisions, no call found in the selected files.
+ 41. AppSrc\cCJRTFToolbar.pkg  Ln 4  Procedure ToggleVisibleState   [class cCJRTFToolbar]
+       3 lines, 0 decisions, no call found in the selected files.
+ 42. AppSrc\oDEOEditContextMenu17Manifest.pkg  Ln 41  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 43. AppSrc\oDEOEditContextMenu17Manifest.pkg  Ln 60  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 44. AppSrc\oDEOEditContextMenu17Manifest.pkg  Ln 78  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 45. AppSrc\oDEOEditContextMenu17Manifest.pkg  Ln 94  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 46. AppSrc\oDEOEditContextMenu17Manifest.pkg  Ln 111  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 47. AppSrc\oDEOEditContextMenu17Manifest.pkg  Ln 127  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 48. AppSrc\oDEOEditContextMenuManifest.pkg  Ln 41  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 49. AppSrc\oDEOEditContextMenuManifest.pkg  Ln 60  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 50. AppSrc\oDEOEditContextMenuManifest.pkg  Ln 81  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 51. AppSrc\oDEOEditContextMenuManifest.pkg  Ln 98  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 52. AppSrc\oDEOEditContextMenuManifest.pkg  Ln 115  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 53. AppSrc\oDEOEditContextMenuManifest.pkg  Ln 131  Function IsEnabled Returns Boolean
+       3 lines, 0 decisions, no call found in the selected files.
+ 54. DDSrc\cManDetManDataDictionary.dd  Ln 28  Procedure Creating   [class cManDetManDataDictionary]
+       3 lines, 0 decisions, no call found in the selected files.
+ 55. DDSrc\cManHdrDataDictionary.dd  Ln 93  Procedure Update   [class cManHdrDataDictionary]
+       3 lines, 0 decisions, no call found in the selected files.
+
+SUMMARY
+  The logic code is 63% tested: a test calls 97 of the 152 methods worth a test.
+  Start with the 55 methods just above.
+  Worth a test, not called by a test: 55
+  Need more tests - many branches, few tests: 63 - the 10 with the most branches per test listed above
+  Hard to test with DFUnit (views, dialogs, programs, window classes): 592, 72 called by a test
+  Not worth a test on their own (no decision and at most two lines, only shows, returns at once, or a constructor with no decision): 27
+  Source files read: 56, test files among them skipped: 8
+  Generated files skipped (the Studio's COM proxy classes, DUF's database updates - nothing to unit test): 1

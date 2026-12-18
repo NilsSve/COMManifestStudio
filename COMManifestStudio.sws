@@ -3,12 +3,12 @@
         {
             "source": "https://github.com/NilsSve/Library-DFUnit.git",
             "sws": "RDC-DFUnit-Library.sws",
-            "version": "0.1.2"
+            "version": "0.1.5"
         },
         {
             "source": "https://github.com/NilsSve/Library-RDCToolsLib.git",
             "sws": "RDC-Windows-Sub-Classes-Library.sws",
-            "version": "1.0.22"
+            "version": "1.0.23"
         },
         {
             "source": "https://github.com/NilsSve/Library-cFilesystem.git",
@@ -18,9 +18,9 @@
         {
             "source": "https://github.com/NilsSve/Library-DUF.git",
             "sws": "RDC-DUF-Library.sws",
-            "version": "1.0.12"
+            "version": "1.0.14"
         },
-        "DataFlex-dev/Web UI FlexTron#1.0.56",
+        "DataFlex-dev/Web UI FlexTron#1.0.58",
         "DataFlex-dev/Web UI Material Theme#1.0.4",
         {
             "source": "https://github.com/NilsSve/Library-RDCFlexTron.git",
@@ -31,6 +31,11 @@
     "description": "COM Manifest Studio",
     "df": 26.0,
     "paths": {
+        "appSrc": [
+            "AppSrc",
+            "DFUnitTests",
+            "DFUnitTests/Stubs"
+        ],
         "indexHtml": "AppSrc/FlexTronScriptIncludes.html"
     },
     "projects": [

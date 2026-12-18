@@ -1,0 +1,97 @@
+﻿// Unit test stubs for AppSrc\cManifestIniFile.pkg, written by DFUnitTestBuilder 2026-12-17.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+Use cManifestIniFile.pkg
+
+Object oManifestIniFile_Tests is a cTestFixture
+
+    { Published = True }
+    Procedure Test_WriteStringNoKeywordANSItoOEMStranslate
+        Handle hoSubject
+        String sSection
+        String sKey
+        String sValue
+        String sResult
+
+        Get Create (RefClass(cManifestIniFile)) to hoSubject
+        Move "DFUnitTests" to sSection
+        Move "WriteStringNoKeywordANSItoOEMStranslate" to sKey
+        Move "controlled round trip" to sValue
+        Set psFileName of hoSubject to "C:\Projects\DF20\COMManifestStudio\DFUnitTests\WriteStringNoKeywordANSItoOEMStranslate.ini"
+        Send WriteStringNoKeywordANSItoOEMStranslate of hoSubject sSection sKey sValue
+        Get ReadStringNoKeywordANSItoOEMStranslate of hoSubject sSection sKey "missing" to sResult
+        Send AssertSAreEqual sValue sResult "WriteStringNoKeywordANSItoOEMStranslate persists the value"
+        EraseFile "C:\Projects\DF20\COMManifestStudio\DFUnitTests\WriteStringNoKeywordANSItoOEMStranslate.ini"
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ReadStringNoKeywordANSItoOEMStranslate
+        Handle hoSubject
+        String sSection
+        String sKey
+        String sDefault
+        String sResult
+
+        Get Create (RefClass(cManifestIniFile)) to hoSubject
+        Move "DFUnitTests" to sSection
+        Move "ReadStringNoKeywordANSItoOEMStranslate" to sKey
+        Move "read default" to sDefault
+        Set psFileName of hoSubject to "C:\Projects\DF20\COMManifestStudio\DFUnitTests\ReadStringNoKeywordANSItoOEMStranslate.ini"
+        Send WriteString of hoSubject sSection sKey "stored value"
+        Get ReadStringNoKeywordANSItoOEMStranslate of hoSubject sSection sKey sDefault to sResult
+        EraseFile "C:\Projects\DF20\COMManifestStudio\DFUnitTests\ReadStringNoKeywordANSItoOEMStranslate.ini"
+        Send AssertSAreEqual "stored value" sResult "ReadStringNoKeywordANSItoOEMStranslate reads the stored value"
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IniFileValueNoKeywordANSItoOEMStranslate
+        Handle hoSubject
+        String sSection
+        String sValueName
+        String sDefaultValue
+        String sResult
+        String sPath sIniFile
+
+        Get Create (RefClass(cManifestIniFile)) to hoSubject
+        Move "C:\Projects\DF20\COMManifestStudio\DFUnitTests\" to sPath
+        Move "IniFileValueNoKeywordANSItoOEMStranslate.ini" to sIniFile
+        Set psIniFilePath of hoSubject to sPath
+        Set psIniFileName of hoSubject to sIniFile
+        Set psFileName of hoSubject to (sPath + sIniFile)
+        Move "Settings" to sSection
+        Move "ControlledKey" to sValueName
+        Move "fallback" to sDefaultValue
+        Send WriteStringNoKeywordANSItoOEMStranslate of hoSubject sSection sValueName "stored without translation"
+        Get IniFileValueNoKeywordANSItoOEMStranslate of hoSubject sSection sValueName sDefaultValue to sResult
+        Send AssertSAreEqual "stored without translation" sResult "IniFileValueNoKeywordANSItoOEMStranslate reads the configured file"
+        EraseFile (sPath + sIniFile)
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IniFileValueNoKeywordANSItoOEMStranslate_2
+        Handle hoSubject
+        String sSection
+        String sValueName
+        String sValue
+        String sResult sPath sIniFile
+
+        Get Create (RefClass(cManifestIniFile)) to hoSubject
+        Move "C:\Projects\DF20\COMManifestStudio\DFUnitTests\" to sPath
+        Move "IniFileValueNoKeywordANSItoOEMStranslate-Set.ini" to sIniFile
+        Set psIniFilePath of hoSubject to sPath
+        Set psIniFileName of hoSubject to sIniFile
+        Move "Settings" to sSection
+        Move "ControlledKey" to sValueName
+        Move "written through wrapper" to sValue
+        Set IniFileValueNoKeywordANSItoOEMStranslate of hoSubject sSection sValueName to sValue
+        Get IniFileValueNoKeywordANSItoOEMStranslate of hoSubject sSection sValueName "fallback" to sResult
+        Send AssertSAreEqual "written through wrapper" sResult "IniFileValueNoKeywordANSItoOEMStranslate writes through its configured path"
+        EraseFile (sPath + sIniFile)
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object

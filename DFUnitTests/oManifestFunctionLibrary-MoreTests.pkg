@@ -1,0 +1,381 @@
+﻿// Additional tests for the highest-risk methods that can run with controlled input and no installed COM components.
+Use DFUnit\Fixturing\Fixture.pkg
+Use cManifestFunctionLibrary.pkg
+
+Object oManifestFunctionLibrary_MoreTests is a cTestFixture
+
+    Set psTestFixtureName to "cManifestFunctionLibrary additional tests"
+
+    { Published = True }
+    Procedure Test_CopyCOMComponents_WithNoFiles_ReturnsFalse
+        Handle hoSubject
+        String[] asFragmentFiles
+        String[] asFiles
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get CopyCOMComponents of hoSubject (&asFragmentFiles) (&asFiles) to bResult
+        Send AssertFalse bResult "An empty selection has nothing to copy."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_CopyCOMComponents_CopiesFromCommonLibrary
+        Handle hoSubject
+        String sFolder sCommon sTarget sSource sDestination sFragmentLibrary
+        String[] asFragmentFiles asFiles
+        Boolean bResult bExists
+        Integer iCh iVoid
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_CopyCOM") to sFolder
+        Move (sFolder + "\Common\") to sCommon
+        Move (sFolder + "\Target\") to sTarget
+        Move (sFolder + "\Fragments\") to sFragmentLibrary
+        Move (vCreateDirectory(sFolder)) to iVoid
+        Move (vCreateDirectory(sCommon)) to iVoid
+        Move (vCreateDirectory(sTarget)) to iVoid
+        Move (vCreateDirectory(sFragmentLibrary)) to iVoid
+        Move (sCommon + "Widget.ocx") to sSource
+        Move (sTarget + "Widget.ocx") to sDestination
+        Get Seq_Open_Output_Channel sSource to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh "controlled COM component bytes"
+            Send Seq_Close_Channel iCh
+        End
+        Get Seq_Open_Output_Channel (sFragmentLibrary + "Widget.txt") to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh '<file name="Widget.ocx"><comClass clsid="{9D0E9A11-0000-4000-8000-000000000002}"/></file>'
+            Send Seq_Close_Channel iCh
+        End
+
+        Set pbUnattended of hoSubject to True
+        Set psManifestFragmentLibrary of hoSubject to sFragmentLibrary
+        Set psCommonCOMLibrary of hoSubject to sCommon
+        Set psExeFilePath of hoSubject to sTarget
+        Move "Widget.txt" to asFragmentFiles[0]
+        Move "Widget.ocx" to asFiles[0]
+        Get CopyCOMComponents of hoSubject (&asFragmentFiles) (&asFiles) to bResult
+        Get vFilePathExists sDestination to bExists
+
+        Move (vDeleteFile(sDestination)) to iVoid
+        Move (vDeleteFile(sSource)) to iVoid
+        Move (vDeleteFile(sFragmentLibrary + "Widget.txt")) to iVoid
+        Move (vRemoveDirectory(sFragmentLibrary)) to iVoid
+        Move (vRemoveDirectory(sTarget)) to iVoid
+        Move (vRemoveDirectory(sCommon)) to iVoid
+        Move (vRemoveDirectory(sFolder)) to iVoid
+        Send Assert bResult "A component found in the common library is copied successfully."
+        Send Assert bExists "The component arrives in the target folder."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_CopyCOMComponents_MissingComponentReturnsFalse
+        Handle hoSubject
+        String sFolder sCommon sTarget sFragmentLibrary sLog
+        String[] asFragmentFiles asFiles asLog
+        Boolean bResult
+        Integer iCh iVoid
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_CopyCOMMissing") to sFolder
+        Move (sFolder + "\Common\") to sCommon
+        Move (sFolder + "\Target\") to sTarget
+        Move (vCreateDirectory(sFolder)) to iVoid
+        Move (vCreateDirectory(sFolder + "\Fragments")) to iVoid
+        Move (vCreateDirectory(sCommon)) to iVoid
+        Move (vCreateDirectory(sTarget)) to iVoid
+        Move (sFolder + "\Fragments\") to sFragmentLibrary
+        Get Seq_Open_Output_Channel (sFragmentLibrary + "Missing.txt") to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh '<file name="Missing.ocx"><comClass clsid="{9D0E9A11-0000-4000-8000-000000000001}"/></file>'
+            Send Seq_Close_Channel iCh
+        End
+
+        Set pbUnattended of hoSubject to True
+        Set psManifestFragmentLibrary of hoSubject to sFragmentLibrary
+        Set psCommonCOMLibrary of hoSubject to sCommon
+        Set psExeFilePath of hoSubject to sTarget
+        Move "Missing.txt" to asFragmentFiles[0]
+        Move "Missing.ocx" to asFiles[0]
+        Get CopyCOMComponents of hoSubject (&asFragmentFiles) (&asFiles) to bResult
+        Get pasUnattendedLog of hoSubject to asLog
+
+        Move (vDeleteFile(sFragmentLibrary + "Missing.txt")) to iVoid
+        Move (vRemoveDirectory(sFragmentLibrary)) to iVoid
+        Move (vRemoveDirectory(sTarget)) to iVoid
+        Move (vRemoveDirectory(sCommon)) to iVoid
+        Move (vRemoveDirectory(sFolder)) to iVoid
+        Send AssertFalse bResult "A component absent from disk and the registry cannot be copied."
+        Send Assert (SizeOfArray(asLog) > 0) "The missing component is logged without opening a dialog."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_TranslateStatusContentToString_EmptyAndCombinedFlags
+        Handle hoSubject
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get TranslateStatusContentToString of hoSubject 0 to sResult
+        Send AssertSAreEqual "" sResult "No OLEMISC flags produce no text."
+        Get TranslateStatusContentToString of hoSubject 3 to sResult
+        Send AssertSAreEqual "recomposeonresize,onlyiconic" sResult "Both selected flags are named in bit order, without a trailing comma."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_TranslateStatusContentToString_AllRemainingFlags
+        Handle hoSubject
+        String sResult
+        Integer iStatus
+
+        Move (OLEMISC_INSERTNOTREPLACE ior OLEMISC_STATIC ior OLEMISC_CANTLINKINSIDE ior OLEMISC_CANLINKBYOLE1 ior ;
+            OLEMISC_ISLINKOBJECT ior OLEMISC_INSIDEOUT ior OLEMISC_ACTIVATEWHENVISIBLE ior OLEMISC_RENDERINGISDEVICEINDEPENDENT ior ;
+            OLEMISC_INVISIBLEATRUNTIME ior OLEMISC_ALWAYSRUN ior OLEMISC_ACTSLIKEBUTTON ior OLEMISC_ACTSLIKELABEL ior ;
+            OLEMISC_NOUIACTIVATE ior OLEMISC_ALIGNABLE ior OLEMISC_SIMPLEFRAME ior OLEMISC_SETCLIENTSITEFIRST ior ;
+            OLEMISC_IMEMODE ior OLEMISC_IGNOREACTIVATEWHENVISIBLE ior OLEMISC_WANTSTOMENUMERGE ior OLEMISC_SUPPORTSMULTILEVELUNDO) to iStatus
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get TranslateStatusContentToString of hoSubject iStatus to sResult
+        Send AssertSAreEqual "insertnotreplace,static,cantlinkinside,canlinkbyole1,islinkobject,insideout,activatewhenvisible,renderingisdeviceindependent,invisibleatruntime,alwaysrun,actslikebutton,actslikelabel,nouiactivate,alignable,simpleframe,setclientsitefirst,imemode,ignoreactivatewhenvisible,wantstomenumerge,supportsmultilevelundo" sResult "Every remaining OLEMISC bit is emitted in bit order without a trailing comma."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ManifestCOMFiles_ListsCOMFileAndClass
+        Handle hoSubject
+        String sFile sFolder sText
+        Integer iCh iVoid
+        tManifestCOMFile[] COMFiles
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_ManifestCOMFiles.manifest") to sFile
+        Move '<?xml version="1.0"?><assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><file name="bin/Widget.OCX"><comClass clsid="{11111111-1111-1111-1111-111111111111}"/></file><file name="Plain.dll"/><file name="Types.tlb"><typelib tlbid="{22222222-2222-2222-2222-222222222222}"/></file></assembly>' to sText
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh sText
+            Send Seq_Close_Channel iCh
+            Get ManifestCOMFiles of hoSubject sFile to COMFiles
+            Move (vDeleteFile(sFile)) to iVoid
+            Send AssertIAreEqual 2 (SizeOfArray(COMFiles)) "A COM class and a typelib file are included; a plain file is not."
+            If (SizeOfArray(COMFiles) > 0) Begin
+                Send AssertSAreEqual "Widget.OCX" COMFiles[0].sDisplayName "The display name is the file name without its folder."
+                Send AssertSAreEqual "widget.ocx" COMFiles[0].sFileName "The matching file name is lowercase."
+                Send AssertSAreEqual "{11111111-1111-1111-1111-111111111111}" COMFiles[0].sCLSIDs "The class ID is retained in the lookup key."
+            End
+            If (SizeOfArray(COMFiles) > 1) Begin
+                Send AssertSAreEqual "Types.tlb" COMFiles[1].sDisplayName "A typelib also makes its file a COM file."
+                Send AssertSAreEqual "" COMFiles[1].sCLSIDs "A typelib without comClass entries has no class IDs."
+            End
+        End
+        Else Begin
+            Send Assert False "Could not create the scratch manifest for ManifestCOMFiles."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ManifestCOMFiles_InvalidXML_ReturnsNoFiles
+        Handle hoSubject
+        String sFile sFolder
+        Integer iCh iVoid
+        tManifestCOMFile[] COMFiles
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_BadManifest.xml") to sFile
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh '<assembly><file name="'
+            Send Seq_Close_Channel iCh
+            Get ManifestCOMFiles of hoSubject sFile to COMFiles
+            Move (vDeleteFile(sFile)) to iVoid
+            Send AssertIAreEqual 0 (SizeOfArray(COMFiles)) "Invalid XML is not returned as a COM file list."
+        End
+        Else Begin
+            Send Assert False "Could not create the invalid manifest input."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ManifestCOMFiles_ProxyStubIsAComFile
+        Handle hoSubject
+        String sFile sFolder
+        Integer iCh iVoid
+        tManifestCOMFile[] COMFiles
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_ProxyManifest.xml") to sFile
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh '<assembly><file name="Proxy.dll"><comInterfaceProxyStub iid="{11111111-1111-1111-1111-111111111111}"/></file></assembly>'
+            Send Seq_Close_Channel iCh
+            Get ManifestCOMFiles of hoSubject sFile to COMFiles
+            Move (vDeleteFile(sFile)) to iVoid
+            Send AssertIAreEqual 1 (SizeOfArray(COMFiles)) "A proxy stub makes its containing file a COM file."
+            If (SizeOfArray(COMFiles) = 1) Begin
+                Send AssertSAreEqual "Proxy.dll" COMFiles[0].sDisplayName "The proxy file name is retained."
+                Send AssertSAreEqual "" COMFiles[0].sCLSIDs "A proxy stub has no CLSID lookup key."
+            End
+        End
+        Else Begin
+            Send Assert False "Could not create the proxy manifest input."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FilesArrayDifference_LeavesOnlyUnmatchedLibraryFiles
+        Handle hoSubject
+        String[] asFiles asManifestLibrary asResult
+
+        Move "A.ocx" to asFiles[0]
+        Move "B.ocx" to asFiles[1]
+        Move "B.ocx" to asManifestLibrary[0]
+        Move "C.ocx" to asManifestLibrary[1]
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get FilesArrayDifference of hoSubject (&asFiles) (&asManifestLibrary) to asResult
+        Send AssertIAreEqual 1 (SizeOfArray(asResult)) "One library file is not selected."
+        If (SizeOfArray(asResult) = 1) Begin
+            Send AssertSAreEqual "C.ocx" asResult[0] "Only the unmatched library file remains."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FilesArrayDifference_UnequalArrays_ReturnsUnmatchedLibraryFile
+        Handle hoSubject
+        String[] asFiles asManifestLibrary asResult
+
+        Move "A.ocx" to asFiles[0]
+        Move "A.ocx" to asManifestLibrary[0]
+        Move "C.ocx" to asManifestLibrary[1]
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get FilesArrayDifference of hoSubject (&asFiles) (&asManifestLibrary) to asResult
+        Send AssertIAreEqual 1 (SizeOfArray(asResult)) "One library file is not selected."
+        If (SizeOfArray(asResult) = 1) Begin
+            Send AssertSAreEqual "C.ocx" asResult[0] "The matched file is removed and the unmatched one remains."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FilesArrayDifference_EmptySelectionReturnsWholeLibrary
+        Handle hoSubject
+        String[] asFiles asManifestLibrary asResult
+
+        Move "A.ocx" to asManifestLibrary[0]
+        Move "B.ocx" to asManifestLibrary[1]
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get FilesArrayDifference of hoSubject (&asFiles) (&asManifestLibrary) to asResult
+        Send AssertIAreEqual 2 (SizeOfArray(asResult)) "With no selected files, every library file remains."
+        If (SizeOfArray(asResult) = 2) Begin
+            Send AssertSAreEqual "A.ocx" asResult[0] "First library file is returned."
+            Send AssertSAreEqual "B.ocx" asResult[1] "Second library file is returned."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoesCOMComponentExist_MissingFragmentReturnsEmpty
+        Handle hoSubject
+        String sFolder
+        tFileStruct Component
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Set psManifestFragmentLibrary of hoSubject to sFolder
+        Get DoesCOMComponentExist of hoSubject "CMS_DFUnit_Missing_Fragment_9D0E9A.txt" to Component
+        Send AssertSAreEqual "" Component.sFileNameFirstCol "A missing fragment has no fragment name."
+        Send AssertSAreEqual "" Component.sFileNameSecondCol "A missing fragment has no component name."
+        Send AssertFalse Component.bExists "A missing fragment is not reported as present."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoesCOMComponentExist_ExistingFragmentWithMissingComponentReturnsEmpty
+        Handle hoSubject
+        String sFolder sFragment
+        tFileStruct Component
+        Integer iCh iVoid
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_Existing_Missing_Component_9D0E9A") to sFolder
+        Move (vCreateDirectory(sFolder)) to iVoid
+        Set psManifestFragmentLibrary of hoSubject to sFolder
+        Move (vFolderFormat(sFolder) + "Widget.txt") to sFragment
+        Get Seq_Open_Output_Channel sFragment to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh '<file name="CMS_DFUnit_Component_Absent_9D0E9A.ocx">'
+            Send Seq_Close_Channel iCh
+        End
+        Get DoesCOMComponentExist of hoSubject "Widget.txt" to Component
+        Send AssertSAreEqual "" Component.sFileNameFirstCol "A fragment with no installed component does not return a component mapping."
+        Move (vDeleteFile(sFragment)) to iVoid
+        Move (vRemoveDirectory(sFolder)) to iVoid
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object

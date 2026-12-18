@@ -1,0 +1,113 @@
+﻿Not unit tested: the method has machine, registry, UI or external-program effects that cannot be controlled by this fixture.
+
+RegistrySxSInfo - reads the installed COM registry (HKCR) and architecture-specific registry views; assertions would depend on this machine's registrations.
+EmbedManifestInProgram - can prompt and then run mt.exe or compile a program; test execution could modify an executable.
+CreateAppManifestFile - rewrites and backs up the configured application manifest and can prompt on platform or class conflicts.
+ComponentPlatform - covered by existing deterministic tests in AppSrc\oManifestFunctionLibrary-Tests.pkg.
+AddProgramToStudioToolsMenu - changes the user's DataFlex Studio registry settings.
+CreateFromCLSIDArray - creates manifest files and can ask the user to confirm overwriting them.
+DeployManifest - covered by existing scratch-manifest tests in AppSrc\oDeployCheck-Tests.pkg.
+RegisterOrUnregister - changes COM registry state and can run registration tools.
+ExtractTypeLib - invokes external type-library tools and depends on installed COM components.
+DeployLoadTest - activates Windows side-by-side manifests and attempts to load registered COM classes.
+CompressExeFile - runs an external compressor and can display dialogs.
+DeployCheck - missing/invalid-file exits and the valid current program are covered; remaining component and load checks depend on real executable manifests and installed components.
+UnattendedBuild - missing-program exit is covered; further branches require a live ManHdr record and can build or copy files.
+WorkspaceFileVersion - covered by existing controlled INI and JSON tests in AppSrc\oManifestFunctionLibrary-Tests.pkg.
+COMComponentRegistration - invokes CLSExport and reads the machine's COM registration.
+CopyCOMComponents - empty input, a controlled common-library copy, and a missing component are covered; CodeJock and registered-component paths depend on installed files, registry state, and a possible prompt.
+RegisterCOMComponents - starts VdfCmdUtil to run Windows registration commands; a unit test would launch an external program and affect COM registration.
+
+ProgramWorkspace - its existing test crashes inside DataFlex 26 x64 FileSearch (GET_FSFINDNEXTFILE / access violation) before DFUnit can record a result; the production method is unchanged.
+DownloadManifestFragmentFiles - opens a download dialog; the network result and dialog cannot be controlled by this fixture.
+BuildManifestFile - can rewrite the configured application manifest and show dialogs based on machine data.
+CompileProgram - starts a compiler for the configured program and writes build outputs.
+Runprogram - launches the configured application and may wait on external behavior.
+EditAppManifestFile - opens an editor dialog and waits for user input.
+TypeLibRegisteredName - reads machine-specific COM type library registrations from the Windows registry.
+RunRegSvrProgram - reads the live application's workspace and starts an external registration utility.
+RemoteManifestFragmentFiles - calls GitHub's live API; this fixture cannot control the network response.
+OpenApplicationFileWizard - opens a file-selection dialog and Yes/No dialogs; the fixture cannot provide safe, controlled responses without UI.
+
+OnExecute - runtime event on an oRTFButtonBand UI object; invoking it requires a live control and UI state the fixture cannot safely create.
+SetApplicationStrings - changes global application settings owned by the real program fixture.
+GetProcessesForWindows - enumerates live Windows processes, which are not controlled by the fixture.
+_WinAPIOpenFileForReadAndWrite - opens a Windows file handle whose behavior depends on OS file sharing and access state.
+ReadManifestTemplateAsString - reads templates from the configured application template directory.
+DownloadFile - uses the live network.
+OpenCurrentGridItem - opens the selected UI grid item.
+AllTypeLibsAsArray - enumerates installed type libraries through machine-specific COM registration.
+IsCOMDependencies - reads dependent COM files from configured application directories and registry state.
+ValidateManifestFile - validates the configured live application manifest and depends on workspace files.
+DuplicateTypeLibs - enumerates installed type libraries through machine-specific COM registration.
+DownloadNewFiles - downloads live files and depends on network responses.
+UnattendedCompile - runs a compiler and writes build outputs.
+FragmentFilesOfRecord - reads live database records, which this fixture has no isolated copy for.
+ParseTempFile - transforms temporary deployment files and depends on application path state.
+CheckForDependecies - resolves selected fragments against live component and registry state.
+EmbeddedManifestState - inspects executable and manifest files using host tool behavior.
+ParseXMLManifestFile - reads and rewrites manifest files and depends on application path state.
+RunExeCompressor - starts an external executable compressor.
+CheckForNewManifestFragmentFiles - compares remote manifest metadata against configured library files.
+CreateManifestFragmentFileEx - invokes the external CLSExport tool and may display UI through shared application objects.
+CreateApplicationManifestFromTemplate - writes an application manifest into a caller-selected folder; no isolated output fixture is set up here.
+CheckCOMRegistrationFromManifestFragmentFile - a missing input displays an Info_Box; a real fragment would depend on machine registry state.
+FileTimeWinApi - opening a missing file displays an Inform dialog; a real file time varies by machine and requires a writable file.
+ManifestRecordForProgram - reads the live ManHdr table; this fixture has no isolated database copy.
+IsCOMComponentProgramsFolder - reads a file from configured application folders and checks live component files; no isolated folder fixture is configured.
+RegistryMiscStatusContentSub - reads the machine's HKCR MiscStatus registration.
+AllManifestFragmentFiles - enumerates the configured live manifest fragment library.
+IsAppRunning true branch // Requires a matching executable in the uncontrolled live process list; only the deterministic not-found branch is tested.
+pbEnabled (cCJRTFToolBarButton) // Construction requires the live Codejock command bar system, which is absent from the test application.
+SelectAppManifestFile - opens a file-selection dialog; the selected path and UI response cannot be controlled without UI.
+OnStartup (cManifestIniFile object) // Reads application-owned global INI settings; the class-only fixture has no controlled application object.
+IniFileValueBase64 (cManifestIniFile) // Resolves the live application's INI path and Base64 service; no isolated path fixture is configured.
+WriteStringNoKeywordANSItoOEMStranslate (ManifestIniFile.pkg) // Its cManifestIniFile class conflicts with cManifestIniFile.pkg in the test program.
+ReadStringNoKeywordANSItoOEMStranslate (ManifestIniFile.pkg) // Its cManifestIniFile class conflicts with cManifestIniFile.pkg in the test program.
+IniFileValue (ManifestIniFile.pkg) // Its cManifestIniFile class conflicts with cManifestIniFile.pkg in the test program.
+IniFileValueBase64 (ManifestIniFile.pkg) // Its cManifestIniFile class conflicts with cManifestIniFile.pkg in the test program.
+IniFileValueNoKeywordANSItoOEMStranslate (ManifestIniFile.pkg) // Its cManifestIniFile class conflicts with cManifestIniFile.pkg in the test program.
+FillComboList // Runs on a live Codejock toolbar and enumerates system typefaces; the test fixture has no safe toolbar control.
+UpdateComboForm // Creates a proxy for a live Codejock combo control, which the test fixture cannot construct safely.
+OnUpdate (oRTFTypeFaceBand) // Calls the live Codejock toolbar and checks focused UI state unavailable to the test fixture.
+IsChecked (cManifestCJCheckBoxGridMenuItem) // Reads the live desktop focus and its grid control; the test fixture has no safe grid control.
+OnCreate (cManifestCheckBoxContextMenu) // Configures the global Codejock command bar popup and requires its live UI system.
+IsFocusRichEditControl // Reads the live focused UI control; focus state cannot be set in this headless fixture.
+OpenFragmentFolder // Starts Windows Explorer at the configured fragment folder.
+OpenProgramsFolder // Starts Windows Explorer at the selected program folder.
+RegistryComponentPathByCLSID // Reads machine-specific COM registration from the Windows registry.
+Creating (cManHdrDataDictionary) // Reads and writes the live ManHdr table; this fixture has no isolated database copy.
+IsEnabled (oRTFTypeFaceBand) // Checks live desktop focus and a Codejock toolbar control unavailable in this fixture.
+OnUpdate (oRTFTypeFaceBand) // Calls live Codejock UI and checks the desktop focus state.
+CreateConsole // Allocates a console window for the process.
+_WinAPICloseFile // Closes a Windows file handle whose sharing and access state the fixture cannot control.
+CheckForDuplicateTypeLibs // Reads installed type library registrations from the machine.
+_WinAPIGetFileTime // Reads OS file handle metadata that varies with the host file system.
+CreateManifestFragmentFile // Writes a manifest fragment into the configured application library folder.
+_WinAPISetFileTime // Changes OS file metadata on a file handle.
+WriteConsole // Writes to a Windows console handle not owned by the test fixture.
+ReadConsole // Reads from a Windows console handle not owned by the test fixture.
+CheckForUpdates // Uses live network and application update state.
+FreeConsole // Detaches the process from its console.
+SetConsoleMode // Changes a Windows console handle's mode, unavailable in the test fixture.
+Activating (ActLikeSDI) // Runtime view activation changes window state and requires the live application UI.
+IsChecked (oRTFButtonBand, lines 48-1123) // Reads state from live Codejock toolbar controls and focused UI state unavailable to the fixture.
+IsEnabled (cCJRTFMenuItem) // Reads live desktop focus through IsFocusRichEditControl.
+IsEnabled (cCJRTFToolBarButton) // Reads live desktop focus through IsFocusRichEditControl.
+ToggleVisibleState (cCJRTFToolbar) // The class cannot be constructed without the live Codejock command bar system.
+IsEnabled (oDEOEditContextMenu17Manifest) // Menu items read global application state and require the live Codejock context menu.
+IsEnabled (oDEOEditContextMenuManifest) // Menu items read global application state and require the live Codejock context menu.
+Creating (cManDetManDataDictionary) // Reads and writes the live ManDet table; this fixture has no isolated database copy.
+EmbedManifestByCompiling // Opens a Yes/No dialog, compiles the program, and shows a result dialog.
+RunProgramAndWait // Starts a program through the Windows shell and waits for it.
+WinAPIFileTimeToDateTime // Formats dates and times using the machine's locale and optional local time zone.
+OpenFileInEditor // Starts the configured editor.
+CLSIDServerPath // Reads machine registry state.
+FormattedManifestTemplateText // Reads the real application's workspace through ghoApplication, absent in the test program.
+RegistryMiscStatusContent // Reads machine registry state.
+TraceExecutable // Traces a Windows executable and can start an external process.
+SuggestedFragmentDescription // Depends on a registered type library and Windows registry state.
+OnStartup (cManifestFunctionLibrary) // Runs during application startup and reads real program configuration.
+CheckIfCOMComponentIsRegistered // Depends on COM registration in the machine registry.
+RunExeFile // Starts the executable associated with a manifest.
+OpenCommonCOMFolder // Opens a folder in Windows Explorer.

@@ -1,0 +1,116 @@
+﻿// Unit test stubs for DDSrc\cManHdrDataDictionary.dd, written by DFUnitTestBuilder 2026-12-17.
+// The methods in that file that no test calls, riskiest first. Fill in each TODO, and delete a stub that is
+// not worth a test. Once filled in, '4. Run tests' moves it to DFUnitTests - into the test file of its name there.
+// The expected values are placeholders (0, "", True, or Send Assert False): until each is filled in, a stub passes or fails by chance.
+Use cManHdrDataDictionary.dd
+
+Object oManHdrDataDictionary_Tests is a cTestFixture
+
+    { Published = True }
+    Procedure Test_TodaysDate
+        Handle hoSubject
+        Integer iChanged
+        Date dDate
+
+        Get Create (RefClass(cManHdrDataDictionary)) to hoSubject
+        Move 0 to dDate
+        Send TodaysDate of hoSubject Field ManHdr.CreatedDateTime dDate
+        Get Field_Changed_State of hoSubject Field ManHdr.CreatedDateTime to iChanged
+        Send AssertIAreEqual 1 iChanged "TodaysDate initializes an unchanged empty date field"
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_TodaysDatePreservesSuppliedDate
+        Handle hoSubject
+        Integer iChanged
+        Date dDate
+
+        Get Create (RefClass(cManHdrDataDictionary)) to hoSubject
+        Move (DateSet(2024, 1, 2)) to dDate
+        Send TodaysDate of hoSubject Field ManHdr.CreatedDateTime dDate
+        Get Field_Changed_State of hoSubject Field ManHdr.CreatedDateTime to iChanged
+        Send AssertIAreEqual 0 iChanged "TodaysDate does not replace a supplied date"
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_Update
+        Handle hoSubject
+        DateTime dtChanged
+        Date dChangedDate
+        String sExpectedUser
+
+        Get Create (RefClass(cManHdrDataDictionary)) to hoSubject
+        Move 0 to ManHdr.ChangedDateTime
+        Move "" to ManHdr.ChangedBy
+        Get Network_User_Name of hoSubject to sExpectedUser
+        Send Update of hoSubject
+        Move ManHdr.ChangedDateTime to dtChanged
+        Move (Date(dtChanged)) to dChangedDate
+        Send Assert (dChangedDate <> 0) "Update stamps the change date"
+        Send AssertSAreEqual sExpectedUser (Trim(ManHdr.ChangedBy)) "Update records the current Windows username"
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object
+
+Class cManHdrDataDictionaryTest is a cManHdrDataDictionary
+    Procedure Construct_Object
+        Forward Send Construct_Object
+        Property String psCapturedDefault ""
+    End_Procedure
+
+    Procedure Set Field_Default_Value Integer iField String sValue
+        Set psCapturedDefault to sValue
+        Forward Set Field_Default_Value iField to sValue
+    End_Procedure
+End_Class
+
+Object oManHdrDataDictionary_Tests2 is a cTestFixture
+
+    { Published = True }
+    Procedure Test_TodaysDateTime
+        Handle hoSubject
+        DateTime dtDateTime
+        Integer iChanged
+
+        Get Create (RefClass(cManHdrDataDictionaryTest)) to hoSubject
+        Send TodaysDateTime of hoSubject Field ManHdr.CreatedDateTime dtDateTime
+        Get Field_Changed_State of hoSubject Field ManHdr.CreatedDateTime to iChanged
+        Send AssertIAreEqual 1 iChanged "TodaysDateTime initializes an unchanged field"
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_NetworkUserName
+        Handle hoSubject
+        String sUserName
+        String sExpected
+        String sActual
+
+        Get Create (RefClass(cManHdrDataDictionaryTest)) to hoSubject
+        Move "" to sUserName
+        Get Network_User_Name of hoSubject to sExpected
+        Send NetworkUserName of hoSubject Field ManHdr.CreatedBy sUserName
+        Get psCapturedDefault of hoSubject to sActual
+        Send AssertSAreEqual sExpected sActual "NetworkUserName defaults to the current Windows username"
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_NetworkUserNamePreservesSuppliedValue
+        Handle hoSubject
+        String sUserName
+        String sActual
+
+        Get Create (RefClass(cManHdrDataDictionaryTest)) to hoSubject
+        Set psCapturedDefault of hoSubject to "sentinel"
+        Move "controlled user" to sUserName
+        Send NetworkUserName of hoSubject Field ManHdr.CreatedBy sUserName
+        Get psCapturedDefault of hoSubject to sActual
+        Send AssertSAreEqual "sentinel" sActual "NetworkUserName leaves the default unchanged when a username is supplied"
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object

@@ -2899,7 +2899,7 @@ Class cManifestFunctionLibrary is a cObject
 
         For i from 0 to iItems
             Move "" to sFileName
-            If (iSize < iSize2) Begin
+            If (iSize <= iSize2) Begin
                 If (i <= iSize) Begin
                     Move asFiles[i] to sFileName
                 End

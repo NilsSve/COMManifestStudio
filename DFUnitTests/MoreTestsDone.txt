@@ -1,0 +1,35 @@
+// The methods an Add more tests round of DFUnitTestBuilder added tests for, one a line - or that rounds added
+// none for, said after the name. The next round gets the next ones on the Need more tests list. Take a line
+// out to give that method another round, add one to leave a method out of the rounds; delete the file to
+// give them all one.
+translatestatuscontenttostring
+deploycheck
+workspacefileversion
+copycomcomponents
+manifestcomfiles
+fragmentplatformmismatches
+componentplatform
+unattendedbuild
+deploymanifest
+filesarraydifference
+doescomcomponentexist
+fragmentfilecommentline
+registercomcomponents    // no test added in 2 rounds of Add more tests
+hresulttext
+fragmentfilesformanifest    // no test added in 2 rounds of Add more tests
+fragmentfilessharingclasses    // no test added in 2 rounds of Add more tests
+isclsidregisteredfromcomcomponent    // no test added in 2 rounds of Add more tests
+dataflexrootfolder    // no test added in 2 rounds of Add more tests
+programcfgembedsmanifest
+insertthousandsseparators
+extractmanifestfragmentfilecomment
+linewitharchitecture
+extractclsid
+programisx64
+architecturefitsplatform
+numbertostring
+gitblobsha    // no test added in 2 rounds of Add more tests
+embeddedmanifesttext    // no test added in 2 rounds of Add more tests
+convertfromclsidarraytostruct
+dataflexcompiler
+checkifclsidisregistered

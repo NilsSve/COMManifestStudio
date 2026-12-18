@@ -136,7 +136,7 @@ Class cManifestIniFile is a cRDCProjectIniFile
             Error DFERR_INI_FILE "Ini file name not defined"
             Procedure_Return
         End
-        Move (WritePrivateProfileStringW(Utf8ToAnsi(sSection), Utf8ToAnsi(sKey), sValue, Utf8ToAnsi(psFilename(Self)))) to bSuccess
+        Move (WritePrivateProfileStringW(sSection, sKey, sValue, psFilename(Self))) to bSuccess
         If (bSuccess = False) Begin
             Error DFERR_INI_FILE C_$CannotWriteToTheIniFile
         End
@@ -145,21 +145,26 @@ Class cManifestIniFile is a cRDCProjectIniFile
     Function ReadStringNoKeywordANSItoOEMStranslate String sSection String sKey String sDefault Returns String
         Integer iNumChars iSizeValue
         Pointer lpsValue
-        String sValue
+        String sValue sFileName
+        WString wSection wKey wDefault wFileName wValue
 
-        Move (Utf8ToAnsi(sSection)) to sSection
-        Move (Utf8ToAnsi(sDefault)) to sDefault
-        Move 2047               to iSizeValue
+        Move sSection to wSection
+        Move sKey to wKey
+        Move sDefault to wDefault
+        Get psFilename to sFileName
+        Move sFileName to wFileName
+        Move 2047 to iSizeValue
 
-        Move (Pad(sValue, iSizeValue)) to sValue
-        MOve (AddressOf(sValue)) to lpsValue
+        Move (Repeat(" ", iSizeValue)) to wValue
+        Move (AddressOf(wValue)) to lpsValue
 
         If (Trim(psFileName(Self)) = "") Begin
             Error DFERR_INI_FILE "Ini file name not defined"
             Function_Return ""
         End
-        Move (GetPrivateProfileStringW(AddressOf(sSection), AddressOf(sKey), AddressOf(sDefault), lpsValue, iSizeValue, Utf8ToAnsi(psFilename(Self)))) to iNumChars
-        Function_Return  (CString(sValue))
+        Move (GetPrivateProfileStringW(AddressOf(wSection), AddressOf(wKey), AddressOf(wDefault), lpsValue, iSizeValue, wFileName)) to iNumChars
+        Move (CString(wValue)) to sValue
+        Function_Return sValue
     End_Function
 
 End_Class

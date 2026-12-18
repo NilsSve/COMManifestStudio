@@ -1,0 +1,2043 @@
+// oManifestFunctionLibrary-Tests.pkg - the functions of cManifestFunctionLibrary that need no database,
+// no window and no COM component installed: git's name for a file's content, the platform a program
+// file is built for, and the small text helpers.
+//
+// The package creates its own object (ghoManifestFunctionLibrary). Its start-up reads the program's ini
+// file only; it writes nothing.
+
+Use DFUnit\Fixturing\Fixture.pkg
+Use cManifestFunctionLibrary.pkg
+
+Object oManifestFunctionLibrary_Tests is a cTestFixture
+    Set psTestFixtureName to "cManifestFunctionLibrary"
+
+    // ---------------------------------------------------------------- GitBlobSha
+
+    // git hash-object of an empty file.
+    { Published=True }
+    Procedure Test_GitBlobSha_Of_Empty_Content
+        String sSha
+
+        Get GitBlobSha of ghoManifestFunctionLibrary "" to sSha
+        Send AssertSAreEqual "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391" sSha "git's name for an empty file."
+    End_Procedure
+
+    // git hash-object of "hello" and a line feed. The first byte of the hash is 206 (hex ce): a UChar of 128
+    // or more reads as negative in an expression, and before the fix the name began "e" instead of "ce".
+    { Published=True }
+    Procedure Test_GitBlobSha_Of_Hello_Starts_With_A_High_Byte
+        String sSha
+
+        Get GitBlobSha of ghoManifestFunctionLibrary ("hello" + Character(10)) to sSha
+        Send AssertSAreEqual "ce013625030ba8dba906f756967f9e9ca394464a" sSha "git's name for hello + LF."
+        Send AssertIAreEqual 40 (Length(sSha)) "Always 40 hex digits."
+    End_Procedure
+
+    // ---------------------------------------------------------------- ByteValue / ComponentPlatform
+
+    { Published=True }
+    Procedure Test_ByteValue_Reads_A_High_Byte_As_Positive
+        UChar[] ucData
+        Integer iByte
+
+        Move 206 to ucData[0]
+        Move 77  to ucData[1]
+        Get ByteValue of ghoManifestFunctionLibrary ucData 0 to iByte
+        Send AssertIAreEqual 206 iByte "206 stays 206."
+        Get ByteValue of ghoManifestFunctionLibrary ucData 1 to iByte
+        Send AssertIAreEqual 77 iByte "A low byte is unchanged."
+    End_Procedure
+
+    // This test program is itself a Windows program file, so its PE header names the platform it was built for.
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_This_Program
+        String sFileName sPlatform sExpected
+
+        Get GetApplicationFileName of ghoApplication to sFileName
+        Get ComponentPlatform of ghoManifestFunctionLibrary sFileName to sPlatform
+#IFDEF IS$WIN64
+        Move "x64" to sExpected
+#ELSE
+        Move "x86" to sExpected
+#ENDIF
+        Send AssertSAreEqual sExpected sPlatform ("The platform of " + sFileName)
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_A_Missing_File_Is_Empty
+        String sPlatform
+
+        Get ComponentPlatform of ghoManifestFunctionLibrary "C:\No Such Folder 7Q\NoSuchFile.ocx" to sPlatform
+        Send AssertSAreEqual "" sPlatform "No file, no platform."
+    End_Procedure
+
+    // Config.ws sits beside every DataFlex program: a text file, not a program file.
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_A_Text_File_Is_Empty
+        String sFileName sPlatform
+
+        Get psProgramPath of (phoWorkspace(ghoApplication)) to sFileName
+        Move (vFolderFormat(sFileName) + "Config.ws") to sFileName
+        Get ComponentPlatform of ghoManifestFunctionLibrary sFileName to sPlatform
+        Send AssertSAreEqual "" sPlatform ("Not a program file: " + sFileName)
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_A_Short_Header_Is_Empty
+        String sFile sFolder sPlatform
+        Integer iCh iVoid
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_ShortPE.bin") to sFile
+        Get Seq_Open_Output_Channel ("binary: " + sFile) to iCh
+        If (iCh >= 0) Begin
+            Write channel iCh "MZ"
+            Send Seq_Close_Channel iCh
+            Get ComponentPlatform of ghoManifestFunctionLibrary sFile to sPlatform
+            Send AssertSAreEqual "" sPlatform "A header shorter than the DOS header is not a program file."
+        End
+        Else Begin
+            Send Assert False "Could not write the short PE header."
+        End
+        Move (vDeleteFile(sFile)) to iVoid
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_A_DOSHeaderWithoutPE_Is_Empty
+        String sFile sFolder sPlatform
+        UChar[] ucData
+        Integer iCh iVoid i
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_NoPE.bin") to sFile
+        Get Seq_Open_Output_Channel ("binary: " + sFile) to iCh
+        If (iCh >= 0) Begin
+            For i from 0 to 69
+                Move 0 to ucData[i]
+            Loop
+            Move 78 to ucData[0]
+            Move 79 to ucData[1]
+            Write channel iCh ucData
+            Send Seq_Close_Channel iCh
+            Get ComponentPlatform of ghoManifestFunctionLibrary sFile to sPlatform
+            Send AssertSAreEqual "" sPlatform "A file without the MZ signature is rejected."
+        End
+        Else Begin
+            Send Assert False "Could not write the invalid DOS header."
+        End
+        Move (vDeleteFile(sFile)) to iVoid
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_A_PEOffsetPastTheHeader_Is_Empty
+        String sFile sFolder sPlatform
+        UChar[] ucData
+        Integer iCh iVoid i
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_PEOffset.bin") to sFile
+        Get Seq_Open_Output_Channel ("binary: " + sFile) to iCh
+        If (iCh >= 0) Begin
+            For i from 0 to 71
+                Move 0 to ucData[i]
+            Loop
+            Move 77 to ucData[0]
+            Move 90 to ucData[1]
+            Move 250 to ucData[60]
+            Write channel iCh ucData
+            Send Seq_Close_Channel iCh
+            Get ComponentPlatform of ghoManifestFunctionLibrary sFile to sPlatform
+            Send AssertSAreEqual "" sPlatform "An out-of-range PE header offset is rejected."
+        End
+        Else Begin
+            Send Assert False "Could not write the invalid PE offset."
+        End
+        Move (vDeleteFile(sFile)) to iVoid
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_A_BadPESignature_Is_Empty
+        String sFile sFolder sPlatform
+        UChar[] ucData
+        Integer iCh iVoid i
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_BadPESignature.bin") to sFile
+        Get Seq_Open_Output_Channel ("binary: " + sFile) to iCh
+        If (iCh >= 0) Begin
+            For i from 0 to 69
+                Move 0 to ucData[i]
+            Loop
+            Move 77 to ucData[0]
+            Move 90 to ucData[1]
+            Move 64 to ucData[60]
+            Write channel iCh ucData
+            Send Seq_Close_Channel iCh
+            Get ComponentPlatform of ghoManifestFunctionLibrary sFile to sPlatform
+            Send AssertSAreEqual "" sPlatform "A DOS header without the PE signature is rejected."
+        End
+        Else Begin
+            Send Assert False "Could not write the invalid PE signature."
+        End
+        Move (vDeleteFile(sFile)) to iVoid
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_An_UnknownMachine_Is_Empty
+        String sFile sFolder sPlatform
+        UChar[] ucData
+        Integer iCh iVoid i
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_UnknownMachine.bin") to sFile
+        Get Seq_Open_Output_Channel ("binary: " + sFile) to iCh
+        If (iCh >= 0) Begin
+            For i from 0 to 69
+                Move 0 to ucData[i]
+            Loop
+            Move 77 to ucData[0]
+            Move 90 to ucData[1]
+            Move 64 to ucData[60]
+            Move 80 to ucData[64]
+            Move 69 to ucData[65]
+            Write channel iCh ucData
+            Send Seq_Close_Channel iCh
+            Get ComponentPlatform of ghoManifestFunctionLibrary sFile to sPlatform
+            Send AssertSAreEqual "" sPlatform "An unknown PE machine type has no reported platform."
+        End
+        Else Begin
+            Send Assert False "Could not write the unknown-machine PE header."
+        End
+        Move (vDeleteFile(sFile)) to iVoid
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_A_Controlled_X64Header
+        String sFile sFolder sPlatform
+        UChar[] ucData
+        Integer iCh iVoid i
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_X64PE.bin") to sFile
+        Get Seq_Open_Output_Channel ("binary: " + sFile) to iCh
+        If (iCh >= 0) Begin
+            For i from 0 to 69
+                Move 0 to ucData[i]
+            Loop
+            Move 77 to ucData[0]
+            Move 90 to ucData[1]
+            Move 64 to ucData[60]
+            Move 80 to ucData[64]
+            Move 69 to ucData[65]
+            Move 100 to ucData[68]
+            Move 134 to ucData[69]
+            Write channel iCh ucData
+            Send Seq_Close_Channel iCh
+            Get ComponentPlatform of ghoManifestFunctionLibrary sFile to sPlatform
+            Send AssertSAreEqual "x64" sPlatform "Machine 0x8664 is x64."
+        End
+        Else Begin
+            Send Assert False "Could not write the x64 PE header."
+        End
+        Move (vDeleteFile(sFile)) to iVoid
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ComponentPlatform_Of_A_Controlled_ARM64Header
+        String sFile sFolder sPlatform
+        UChar[] ucData
+        Integer iCh iVoid i
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_ARM64PE.bin") to sFile
+        Get Seq_Open_Output_Channel ("binary: " + sFile) to iCh
+        If (iCh >= 0) Begin
+            For i from 0 to 69
+                Move 0 to ucData[i]
+            Loop
+            Move 77 to ucData[0]
+            Move 90 to ucData[1]
+            Move 64 to ucData[60]
+            Move 80 to ucData[64]
+            Move 69 to ucData[65]
+            Move 100 to ucData[68]
+            Move 170 to ucData[69]
+            Write channel iCh ucData
+            Send Seq_Close_Channel iCh
+            Get ComponentPlatform of ghoManifestFunctionLibrary sFile to sPlatform
+            Send AssertSAreEqual "ARM64" sPlatform "Machine 0xAA64 is ARM64."
+        End
+        Else Begin
+            Send Assert False "Could not write the ARM64 PE header."
+        End
+        Move (vDeleteFile(sFile)) to iVoid
+    End_Procedure
+
+    // ---------------------------------------------------------------- ExtractCLSIDFromDump
+
+    { Published=True }
+    Procedure Test_ExtractCLSIDFromDump_Keeps_The_Braces
+        String sCLSID
+
+        Get ExtractCLSIDFromDump of ghoManifestFunctionLibrary "  CLSID: {A1B2C3D4-0000-1111-2222-333344445555}  " to sCLSID
+        Send AssertSAreEqual "{A1B2C3D4-0000-1111-2222-333344445555}" sCLSID "The CLSID with its braces."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ExtractCLSIDFromDump_Without_Braces_Is_Empty
+        String sCLSID
+
+        Get ExtractCLSIDFromDump of ghoManifestFunctionLibrary "no class id on this line" to sCLSID
+        Send AssertSAreEqual "" sCLSID "No braces, no CLSID."
+    End_Procedure
+
+    // ---------------------------------------------------------------- CompareTypeLibIDs
+
+    // Two fragment files name the same type library when their tlbid matches - whatever the case, and
+    // whatever follows it on the line.
+    { Published=True }
+    Procedure Test_CompareTypeLibIDs_Ignores_Case_And_The_Rest_Of_The_Line
+        tFileStruct TypeLib1 TypeLib2
+        Integer iResult
+
+        Move '<typelib tlbid="{AAAA0000-1111-2222-3333-444455556666}" version="1.0" />' to TypeLib1.sFileNameSecondCol
+        Move '<typelib tlbid="{aaaa0000-1111-2222-3333-444455556666}" version="2.4" helpdir="" />' to TypeLib2.sFileNameSecondCol
+        Get CompareTypeLibIDs of ghoManifestFunctionLibrary TypeLib1 TypeLib2 to iResult
+        Send AssertIAreEqual (EQ) iResult "The same type library."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_CompareTypeLibIDs_Orders_Different_IDs
+        tFileStruct TypeLib1 TypeLib2
+        Integer iResult
+
+        Move '<typelib tlbid="{AAAA0000-1111-2222-3333-444455556666}" version="1.0" />' to TypeLib1.sFileNameSecondCol
+        Move '<typelib tlbid="{BBBB0000-1111-2222-3333-444455556666}" version="1.0" />' to TypeLib2.sFileNameSecondCol
+        Get CompareTypeLibIDs of ghoManifestFunctionLibrary TypeLib1 TypeLib2 to iResult
+        Send AssertIAreEqual (LT) iResult "A before B."
+        Get CompareTypeLibIDs of ghoManifestFunctionLibrary TypeLib2 TypeLib1 to iResult
+        Send AssertIAreEqual (GT) iResult "B after A."
+    End_Procedure
+
+    // ---------------------------------------------------------------- IsNumeric / InsertThousandsSeparators
+
+    { Published=True }
+    Procedure Test_IsNumeric
+        Send Assert      (IsNumeric("12345"))  "Digits."
+        Send Assert      (IsNumeric(" -42 "))  "A minus sign, with spaces round it."
+        Send AssertFalse (IsNumeric("12a"))    "A letter."
+        Send AssertFalse (IsNumeric("1.5"))    "A decimal separator is not a digit."
+        Send AssertFalse (IsNumeric(""))       "Empty."
+    End_Procedure
+
+    // Shows a bug: the character check accepts a minus sign without any digits.
+    { Published=True }
+    Procedure Test_IsNumeric_OnlyMinusSign
+        Send AssertFalse (IsNumeric("-")) "A minus sign alone is not a number."
+    End_Procedure
+
+    // Shows a bug: the character check accepts multiple minus signs.
+    { Published=True }
+    Procedure Test_IsNumeric_MultipleMinusSigns
+        Send AssertFalse (IsNumeric("--12")) "A number has at most one leading minus sign."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_IsNumeric_LeadingZero
+        Send Assert (IsNumeric("0")) "Zero is numeric."
+    End_Procedure
+
+    // The thousands separator is the one the decimal separator leaves free: "," when the decimal separator
+    // is ".", and "." when it is ",".
+    { Published=True }
+    Procedure Test_InsertThousandsSeparators
+        Integer iSeparator
+        String sDec sTh sResult
+
+        Get_Attribute DF_DECIMAL_SEPARATOR to iSeparator
+        Move (Character(iSeparator)) to sDec
+        If (sDec = ",") Begin
+            Move "." to sTh
+        End
+        Else Begin
+            Move "," to sTh
+        End
+
+        Get InsertThousandsSeparators of ghoManifestFunctionLibrary "1234567" to sResult
+        Send AssertSAreEqual ("1" + sTh + "234" + sTh + "567") sResult "Seven digits."
+        Get InsertThousandsSeparators of ghoManifestFunctionLibrary "999" to sResult
+        Send AssertSAreEqual "999" sResult "Three digits need no separator."
+        Get InsertThousandsSeparators of ghoManifestFunctionLibrary ("-1234567" + sDec + "89") to sResult
+        Send AssertSAreEqual ("-1" + sTh + "234" + sTh + "567" + sDec + "89") sResult "Negative, with decimals."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_InsertThousandsSeparators_EmptyInput
+        String sResult
+
+        Get InsertThousandsSeparators of ghoManifestFunctionLibrary "" to sResult
+        Send AssertSAreEqual "" sResult "Empty input stays empty."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_InsertThousandsSeparators_DecimalWithoutGrouping
+        Integer iSeparator
+        String sDec sResult
+
+        Get_Attribute DF_DECIMAL_SEPARATOR to iSeparator
+        Move (Character(iSeparator)) to sDec
+        Get InsertThousandsSeparators of ghoManifestFunctionLibrary ("12" + sDec + "34") to sResult
+        Send AssertSAreEqual ("12" + sDec + "34") sResult "A decimal value with fewer than four integer digits has no group separator."
+    End_Procedure
+
+    // ---------------------------------------------------------------- Compile the program: what CompileProgram finds
+
+    // A scratch workspace folder under the user's temp folder: <temp>\CMSCompileTest\ with AppSrc\Prog.src.
+    Function ScratchWorkspaceFolder Returns String
+        String sFolder
+        Integer iVoid
+        Get vGetTempPath to sFolder
+        Move (vFolderFormat(sFolder) + "CMSCompileTest\") to sFolder
+        Send RemoveScratchWorkspace sFolder
+        Move (vCreateDirectory(sFolder)) to iVoid
+        Move (vCreateDirectory(sFolder + "AppSrc")) to iVoid
+        Send WriteScratchFile (sFolder + "AppSrc\Prog.src") "// a scratch program"
+        Function_Return sFolder
+    End_Function
+
+    // A file with one line of text.
+    Procedure WriteScratchFile String sFile String sText
+        Integer iCh
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh sText
+            Send Seq_Close_Channel iCh
+        End
+    End_Procedure
+
+    // The scratch folder emptied and removed: its .sws files, the source and the two folders.
+    Procedure RemoveScratchWorkspace String sFolder
+        Integer iVoid
+        Move (vDeleteFile(sFolder + "Listed.sws")) to iVoid
+        Move (vDeleteFile(sFolder + "Other.sws")) to iVoid
+        Move (vDeleteFile(sFolder + "Old.sws")) to iVoid
+        Move (vDeleteFile(sFolder + "AppSrc\Prog.src")) to iVoid
+        Move (vDeleteFile(sFolder + "AppSrc\Prog.cfg")) to iVoid
+        Move (vDeleteFile(sFolder + "AppSrc\Tool.src")) to iVoid
+        Move (vDeleteFile(sFolder + "AppSrc\Tool.cfg")) to iVoid
+        Move (vDeleteFile(sFolder + "AppSrc\Grid.txt")) to iVoid
+        Move (vDeleteFile(sFolder + "AppSrc\Grid.x64.txt")) to iVoid
+        Move (vDeleteFile(sFolder + "AppSrc\Skin.txt")) to iVoid
+        Move (vDeleteFile(sFolder + "AppSrc\Prog.exe.manifest")) to iVoid
+        Move (vDeleteFile(sFolder + "AppSrc\Packed.exe")) to iVoid
+        Move (vRemoveDirectory(sFolder + "AppSrc")) to iVoid
+        Move (vRemoveDirectory(sFolder)) to iVoid
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_ManifestProgramName
+        String sSaved sName
+        Get psManifestFileName of ghoManifestFunctionLibrary to sSaved
+        Set psManifestFileName of ghoManifestFunctionLibrary to "RDCToolsLaptopAlarm.exe.manifest"
+        Get ManifestProgramName of ghoManifestFunctionLibrary to sName
+        Send AssertSAreEqual "RDCToolsLaptopAlarm" sName ".exe.manifest goes."
+        Set psManifestFileName of ghoManifestFunctionLibrary to "Order.MANIFEST"
+        Get ManifestProgramName of ghoManifestFunctionLibrary to sName
+        Send AssertSAreEqual "Order" sName "Any case."
+        Set psManifestFileName of ghoManifestFunctionLibrary to sSaved
+    End_Procedure
+
+    // Versions stay text: "19.1" read as a Number would follow the locale's decimal separator.
+    { Published=True }
+    Procedure Test_DataFlex_Versions
+        Send AssertSAreEqual "26.0" (NormalizedDataFlexVersion(ghoManifestFunctionLibrary, "26")) "26 is 26.0."
+        Send AssertSAreEqual "26.0" (NormalizedDataFlexVersion(ghoManifestFunctionLibrary, ' "26.0" ')) "Quotes and spaces go."
+        Send AssertSAreEqual "" (NormalizedDataFlexVersion(ghoManifestFunctionLibrary, "")) "No version."
+        Send AssertIAreEqual 19 (DataFlexVersionPart(ghoManifestFunctionLibrary, "19.1", 0)) "The major part."
+        Send AssertIAreEqual 1  (DataFlexVersionPart(ghoManifestFunctionLibrary, "19.1", 1)) "The minor part."
+        Send AssertIAreEqual -1 (CompareDataFlexVersions(ghoManifestFunctionLibrary, "19.1", "26.0")) "19.1 is before 26.0."
+        Send AssertIAreEqual 1  (CompareDataFlexVersions(ghoManifestFunctionLibrary, "25.0", "20.1")) "25.0 is after 20.1."
+        Send AssertIAreEqual 0  (CompareDataFlexVersions(ghoManifestFunctionLibrary, "25.0", "25.0")) "The same."
+        Send AssertIAreEqual 1  (CompareDataFlexVersions(ghoManifestFunctionLibrary, "19.10", "19.2")) "10 is after 2."
+    End_Procedure
+
+    // An INI .sws (DataFlex 25 and before): Version= under [Properties], the program under [Projects].
+    { Published=True }
+    Procedure Test_WorkspaceFileVersion_Ini
+        String sFolder sVersion sSws
+        Boolean bListed
+        Integer iCh
+        Get ScratchWorkspaceFolder to sFolder
+        Move (sFolder + "Old.sws") to sSws
+        Get Seq_Open_Output_Channel sSws to iCh
+        Writeln channel iCh "[Properties]"
+        Writeln channel iCh "Version=19.1"
+        Writeln channel iCh "[WorkspacePaths]"
+        Writeln channel iCh "ConfigFile=.\Programs\Config.ws"
+        Writeln channel iCh "[Projects]"
+        Writeln channel iCh "Project0=Other.src"
+        Writeln channel iCh "Project1=Prog.src"
+        Send Seq_Close_Channel iCh
+        Get WorkspaceFileVersion of ghoManifestFunctionLibrary sSws "Prog.src" (&bListed) to sVersion
+        Send AssertSAreEqual "19.1" sVersion "Version= under [Properties]."
+        Send Assert bListed "Prog.src is under [Projects]."
+        Get WorkspaceFileVersion of ghoManifestFunctionLibrary sSws "Missing.src" (&bListed) to sVersion
+        Send AssertFalse bListed "Missing.src is not."
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    // A JSON .sws (DataFlex 26 on): "df", and the program in "projects".
+    { Published=True }
+    Procedure Test_WorkspaceFileVersion_Json
+        String sFolder sVersion sSws
+        Boolean bListed
+        Integer iCh
+        Get ScratchWorkspaceFolder to sFolder
+        Move (sFolder + "Listed.sws") to sSws
+        Get Seq_Open_Output_Channel sSws to iCh
+        Writeln channel iCh "{"
+        Writeln channel iCh '    "df": 26.0,'
+        Writeln channel iCh '    "projects": ['
+        Writeln channel iCh '        "Prog.src"'
+        Writeln channel iCh "    ],"
+        Writeln channel iCh '    "workspaceName": "Scratch"'
+        Writeln channel iCh "}"
+        Send Seq_Close_Channel iCh
+        Get WorkspaceFileVersion of ghoManifestFunctionLibrary sSws "prog.SRC" (&bListed) to sVersion
+        Send AssertSAreEqual "26.0" sVersion '"df".'
+        Send Assert bListed "Prog.src is in projects, in any case."
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_WorkspaceFileVersion_IniProjectPathAndUnreadableFile
+        String sFolder sVersion sSws
+        Boolean bListed
+        Integer iCh
+
+        Get ScratchWorkspaceFolder to sFolder
+        Move (sFolder + "Path.sws") to sSws
+        Get Seq_Open_Output_Channel sSws to iCh
+        Writeln channel iCh "[Properties]"
+        Writeln channel iCh "Version=19.1"
+        Writeln channel iCh "[Projects]"
+        Writeln channel iCh "Project0=.\Programs\Prog.src"
+        Send Seq_Close_Channel iCh
+
+        Get WorkspaceFileVersion of ghoManifestFunctionLibrary sSws "Prog.src" (&bListed) to sVersion
+        Send AssertSAreEqual "19.1" sVersion "The INI workspace version is read."
+        Send Assert bListed "A project path ending in the requested source is listed."
+        Get WorkspaceFileVersion of ghoManifestFunctionLibrary (sFolder + "Missing.sws") "Prog.src" (&bListed) to sVersion
+        Send AssertSAreEqual "" sVersion "An unreadable workspace has no version."
+        Send AssertFalse bListed "An unreadable workspace cannot list a project."
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_WorkspaceFileVersion_JsonFinalProperty
+        String sFolder sVersion sSws
+        Boolean bListed
+        Integer iCh
+
+        Get ScratchWorkspaceFolder to sFolder
+        Move (sFolder + "Final.sws") to sSws
+        Get Seq_Open_Output_Channel sSws to iCh
+        Writeln channel iCh '{"projects":["Prog.src"],"df":"27.0"}'
+        Send Seq_Close_Channel iCh
+        Get WorkspaceFileVersion of ghoManifestFunctionLibrary sSws "Prog.src" (&bListed) to sVersion
+        Send AssertSAreEqual "27.0" sVersion "A final JSON property is read up to the closing brace."
+        Send Assert bListed "The source name earlier on the same JSON line is found."
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    // This test program is built by DataFlex 26, so 26.0 is installed: the registry's 64-bit view names its
+    // folder - this program is 32-bit - and its compiler is df-cli.
+    { Published=True }
+    Procedure Test_DataFlexRootFolder_And_Compiler_Of_26
+        String sRoot sCompiler
+        Boolean bExists
+        Get DataFlexRootFolder of ghoManifestFunctionLibrary "26.0" to sRoot
+        Send Assert (sRoot <> "") "DataFlex 26.0 is installed."
+        Send AssertSAreEqual "\" (Right(sRoot, 1)) "The folder ends with a backslash."
+        Get DataFlexCompiler of ghoManifestFunctionLibrary sRoot "26.0" "C:\X\AppSrc\X.src" to sCompiler
+        Send AssertSAreEqual "df-cli.exe" (Lowercase(Right(sCompiler, 10))) "26 compiles with df-cli."
+        Get vFilePathExists sCompiler to bExists
+        Send Assert bExists ("The compiler is there:" * sCompiler)
+        Get DataFlexRootFolder of ghoManifestFunctionLibrary "9.9" to sRoot
+        Send AssertSAreEqual "" sRoot "No DataFlex 9.9."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_DataFlexCompiler_Missing_Compiler_For_Old_And_New_Versions
+        String sFolder sCompiler
+
+        Get ScratchWorkspaceFolder to sFolder
+        Get DataFlexCompiler of ghoManifestFunctionLibrary sFolder "25.0" (sFolder + "AppSrc\Prog.src") to sCompiler
+        Send AssertSAreEqual "" sCompiler "An older version without dfcomp.exe has no compiler path."
+        Get DataFlexCompiler of ghoManifestFunctionLibrary sFolder "26.0" (sFolder + "AppSrc\Prog.src") to sCompiler
+        Send AssertSAreEqual "" sCompiler "A new version without either df-cli.exe path has no compiler path."
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    // The compiler adds the .cfg's build suffix to the program file: CMBuilder64.exe is CMBuilder.src's (Nils
+    // 2026-11-19: "There is no xx64.src on disk").
+    { Published=True }
+    Procedure Test_ProgramSourceFile_Of_A_Suffixed_Build
+        String sFolder sSavedName sSavedPath sSrc
+        Get ScratchWorkspaceFolder to sFolder
+        Send WriteScratchFile (sFolder + "AppSrc\Prog.cfg") "[Compiler]"
+        Send WriteScratchFile (sFolder + "AppSrc\Tool.src") "// a scratch program"
+        Send WriteScratchFile (sFolder + "AppSrc\Tool.cfg") "64BitSuffix=_x64"
+        Get psManifestFileName of ghoManifestFunctionLibrary to sSavedName
+        Get psTargetPath of ghoManifestFunctionLibrary to sSavedPath
+        Set psTargetPath of ghoManifestFunctionLibrary to (sFolder + "AppSrc\")
+
+        Set psManifestFileName of ghoManifestFunctionLibrary to "Prog.exe.manifest"
+        Get ProgramSourceFile of ghoManifestFunctionLibrary to sSrc
+        Send AssertSAreEqual (sFolder + "AppSrc\Prog.src") sSrc "The program's own name."
+        Set psManifestFileName of ghoManifestFunctionLibrary to "Prog64.exe.manifest"
+        Get ProgramSourceFile of ghoManifestFunctionLibrary to sSrc
+        Send AssertSAreEqual (sFolder + "AppSrc\Prog.src") sSrc "64 - the suffix when the .cfg names none."
+        Set psManifestFileName of ghoManifestFunctionLibrary to "Tool_x64.exe.manifest"
+        Get ProgramSourceFile of ghoManifestFunctionLibrary to sSrc
+        Send AssertSAreEqual (sFolder + "AppSrc\Tool.src") sSrc "The suffix the .cfg names."
+        Set psManifestFileName of ghoManifestFunctionLibrary to "Tool64.exe.manifest"
+        Get ProgramSourceFile of ghoManifestFunctionLibrary to sSrc
+        Send AssertSAreEqual "" sSrc "64 is not Tool's suffix."
+        Set psManifestFileName of ghoManifestFunctionLibrary to "Other64.exe.manifest"
+        Get ProgramSourceFile of ghoManifestFunctionLibrary to sSrc
+        Send AssertSAreEqual "" sSrc "No such source."
+
+        Set psManifestFileName of ghoManifestFunctionLibrary to sSavedName
+        Set psTargetPath of ghoManifestFunctionLibrary to sSavedPath
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    // Two fragment files that declare the same COM class - the 32-bit and the 64-bit file of one component - are named,
+    // as a manifest may declare a class only once (Nils 2026-11-19: mt.exe exit code 31). Case does not matter.
+    { Published=True }
+    Procedure Test_FragmentFilesSharingClasses
+        String sFolder sReport
+        String[] asFiles asNone
+        Get ScratchWorkspaceFolder to sFolder
+        Send WriteScratchFile (sFolder + "AppSrc\Grid.txt")     '<comClass clsid="{c0de2430-17a6-427a-972a-53bae2d968c7}" description="Codejock.GridRecord.24.3.0"></comClass>'
+        Send WriteScratchFile (sFolder + "AppSrc\Grid.x64.txt") '<comClass clsid="{C0DE2430-17A6-427A-972A-53BAE2D968C7}" description="Codejock.GridRecord.24.3.0"></comClass>'
+        Send WriteScratchFile (sFolder + "AppSrc\Skin.txt")     '<comClass clsid="{c0de2430-2217-42ee-b1b0-82c890431f17}" description="Xtreme SkinFramework Control"></comClass>'
+
+        Move "Grid.txt"     to asFiles[0]
+        Move "Grid.x64.txt" to asFiles[1]
+        Move "Skin.txt"     to asFiles[2]
+        Get FragmentFilesSharingClasses of ghoManifestFunctionLibrary (sFolder + "AppSrc") (&asFiles) to sReport
+        Send Assert (sReport contains "Grid.txt and Grid.x64.txt") ("Both files named: " + sReport)
+        Send Assert (sReport contains "{C0DE2430-17A6-427A-972A-53BAE2D968C7}") ("The class named: " + sReport)
+        Send AssertFalse (sReport contains "Skin.txt") "A file with classes of its own is not named."
+
+        Move asNone to asFiles
+        Move "Grid.x64.txt" to asFiles[0]
+        Move "Skin.txt"     to asFiles[1]
+        Get FragmentFilesSharingClasses of ghoManifestFunctionLibrary (sFolder + "AppSrc") (&asFiles) to sReport
+        Send AssertSAreEqual "" sReport "No class declared twice."
+
+        Move asNone to asFiles
+        Move "Grid.txt"    to asFiles[0]
+        Move "Missing.txt" to asFiles[1]
+        Get FragmentFilesSharingClasses of ghoManifestFunctionLibrary (sFolder + "AppSrc") (&asFiles) to sReport
+        Send AssertSAreEqual "" sReport "A missing file is no clash."
+
+        Send WriteScratchFile (sFolder + "AppSrc\Repeated.txt") '<comClass clsid="{11111111-1111-1111-1111-111111111111}"></comClass><comClass clsid="{11111111-1111-1111-1111-111111111111}"></comClass>'
+        Move asNone to asFiles
+        Move "Repeated.txt" to asFiles[0]
+        Get FragmentFilesSharingClasses of ghoManifestFunctionLibrary (sFolder + "AppSrc") (&asFiles) to sReport
+        Send AssertSAreEqual "" sReport "A repeated class in one file is not a clash between files."
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    // What a program has embedded, beside its manifest file (Nils 2026-11-19): none, a manifest without COM files
+    // (DataFlex's basic one), the same COM files - written another way, as the Embed writes them - or other ones.
+    { Published=True }
+    Procedure Test_EmbeddedManifestCompare
+        String sFolder sManifest sHead sTail
+        Integer eState
+        Get ScratchWorkspaceFolder to sFolder
+        Move (sFolder + "AppSrc\Prog.exe.manifest") to sManifest
+        Move '<?xml version="1.0"?><assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">' to sHead
+        Move '</assembly>' to sTail
+        Send WriteScratchFile sManifest (sHead + '<file name="Grid.ocx"><comClass clsid="{C0DE2430-0001-0000-0000-000000000001}"></comClass><comClass clsid="{c0de2430-0002-0000-0000-000000000002}"></comClass></file>' + sTail)
+
+        Get EmbeddedManifestCompare of ghoManifestFunctionLibrary "" sManifest to eState
+        Send AssertIAreEqual CI_EmbedNone eState "Nothing embedded."
+        Get EmbeddedManifestCompare of ghoManifestFunctionLibrary (sHead + '<description>Basic</description>' + sTail) sManifest to eState
+        Send AssertIAreEqual CI_EmbedBasic eState "A manifest without COM files."
+        Get EmbeddedManifestCompare of ghoManifestFunctionLibrary (sHead + '<file name="GRID.ocx">' + Character(13) + Character(10) + '<comClass clsid="{c0de2430-0002-0000-0000-000000000002}" />' + '<comClass clsid="{c0de2430-0001-0000-0000-000000000001}" />' + '</file>' + sTail) sManifest to eState
+        Send AssertIAreEqual CI_EmbedSame eState "The same file and classes, written another way."
+        Get EmbeddedManifestCompare of ghoManifestFunctionLibrary (sHead + '<file name="Grid.ocx"><comClass clsid="{c0de2430-0001-0000-0000-000000000001}"></comClass></file>' + sTail) sManifest to eState
+        Send AssertIAreEqual CI_EmbedDiffers eState "A class less."
+        Get EmbeddedManifestCompare of ghoManifestFunctionLibrary (sHead + '<file name="Other.ocx"><comClass clsid="{C0DE2430-0001-0000-0000-000000000001}"></comClass><comClass clsid="{c0de2430-0002-0000-0000-000000000002}"></comClass></file>' + sTail) sManifest to eState
+        Send AssertIAreEqual CI_EmbedDiffers eState "Another file."
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    // A program compressed by UPX names its UPX0 section near the start; a file that is not a program has no
+    // embedded manifest.
+    { Published=True }
+    Procedure Test_IsUPXCompressed_And_No_Program
+        String sFolder sText
+        Boolean bPacked
+        Get ScratchWorkspaceFolder to sFolder
+        Send WriteScratchFile (sFolder + "AppSrc\Packed.exe") "MZ - .text UPX0 UPX1 .rsrc"
+        Get IsUPXCompressed of ghoManifestFunctionLibrary (sFolder + "AppSrc\Packed.exe") to bPacked
+        Send Assert bPacked "UPX0 in the header."
+        Get IsUPXCompressed of ghoManifestFunctionLibrary (sFolder + "AppSrc\Prog.src") to bPacked
+        Send AssertFalse bPacked "No UPX0."
+        Get IsUPXCompressed of ghoManifestFunctionLibrary (sFolder + "AppSrc\Missing.exe") to bPacked
+        Send AssertFalse bPacked "No file."
+        Get EmbeddedManifestText of ghoManifestFunctionLibrary (sFolder + "AppSrc\Prog.src") to sText
+        Send AssertSAreEqual "" sText "Not a program: nothing embedded."
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    // ---------------------------------------------------------------- x64 manifests (2026-11-20)
+
+    // A program not compiled yet is told by its DataFlex 64BitSuffix; an x64 program gets "amd64".
+    { Published=True }
+    Procedure Test_ProgramPlatform_And_ManifestArchitecture
+        String sPlatform sArchitecture
+
+        Get ProgramPlatform of ghoManifestFunctionLibrary "C:\No Such Folder 7Q\Order64.exe" to sPlatform
+        Send AssertSAreEqual "x64" sPlatform "A missing program named ...64.exe is x64."
+        Get ProgramPlatform of ghoManifestFunctionLibrary "C:\No Such Folder 7Q\Order.exe" to sPlatform
+        Send AssertSAreEqual "" sPlatform "A missing program without the suffix cannot be told."
+        Get ManifestArchitecture of ghoManifestFunctionLibrary "x64" to sArchitecture
+        Send AssertSAreEqual "amd64" sArchitecture "x64 is amd64 in a manifest."
+        Get ManifestArchitecture of ghoManifestFunctionLibrary "ARM64" to sArchitecture
+        Send AssertSAreEqual "arm64" sArchitecture "ARM64."
+        Get ManifestArchitecture of ghoManifestFunctionLibrary "x86" to sArchitecture
+        Send AssertSAreEqual "X86" sArchitecture "x86."
+        Get ManifestArchitecture of ghoManifestFunctionLibrary "" to sArchitecture
+        Send AssertSAreEqual "X86" sArchitecture "Not known: X86, as before."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_LineWithArchitecture
+        String sLine
+
+        Get LineWithArchitecture of ghoManifestFunctionLibrary '  version="6.0.0.0" processorArchitecture="X86" publicKeyToken="1"' "amd64" to sLine
+        Send AssertSAreEqual '  version="6.0.0.0" processorArchitecture="amd64" publicKeyToken="1"' sLine "The value is replaced, the rest kept."
+        Get LineWithArchitecture of ghoManifestFunctionLibrary '<assemblyIdentity PROCESSORARCHITECTURE="x86"/>' "X86" to sLine
+        Send AssertSAreEqual '<assemblyIdentity PROCESSORARCHITECTURE="x86"/>' sLine "The same value in another case is left."
+        Get LineWithArchitecture of ghoManifestFunctionLibrary '  name="Microsoft.Windows.Common-Controls"' "amd64" to sLine
+        Send AssertSAreEqual '  name="Microsoft.Windows.Common-Controls"' sLine "No attribute: unchanged."
+        Get LineWithArchitecture of ghoManifestFunctionLibrary 'processorArchitecture="X86"' "" to sLine
+        Send AssertSAreEqual 'processorArchitecture="X86"' sLine "No architecture to set: unchanged."
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_LineWithArchitecture_MissingClosingQuote
+        String sLine
+
+        Get LineWithArchitecture of ghoManifestFunctionLibrary 'processorArchitecture="x86' "amd64" to sLine
+        Send AssertSAreEqual 'processorArchitecture="x86' sLine "An incomplete attribute is left unchanged."
+    End_Procedure
+
+    // The hard-coded template: the architecture in both places, the description, and the DPI block inside <assembly>.
+    { Published=True }
+    Procedure Test_CreateManifestTemplateAsString_For_x64
+        String sText
+        Integer iDPI iEnd
+
+        Get CreateManifestTemplateAsString of ghoManifestFunctionLibrary True "Order64.exe" "amd64" to sText
+        Send AssertIAreEqual 0 (Pos('"X86"', sText)) "No X86 left."
+        Send Assert (Pos('<assemblyIdentity version="1.0.0.0"', sText) > 0 and Pos('processorArchitecture="amd64"', sText) > 0) "amd64 is written."
+        Send AssertSAreEqual "amd64" (Mid(sText, 5, (Pos('version="6.0.0.0" processorArchitecture="', sText) + 41))) "The Common-Controls dependency is amd64 too."
+        Send Assert (Pos("<description>Order64.exe</description>", sText) > 0) "The description is filled in."
+        Move (Pos("<dpiAware>", sText)) to iDPI
+        Move (Pos("</assembly>", sText)) to iEnd
+        Send Assert (iDPI > 0 and iDPI < iEnd) "The DPI block is inside <assembly>."
+        Send AssertSAreEqual "</assembly>" (Right(sText, 11)) "</assembly> ends the text."
+        Get CreateManifestTemplateAsString of ghoManifestFunctionLibrary False "Order.exe" "" to sText
+        Send Assert (Pos('processorArchitecture="X86"', sText) > 0) "No architecture given: X86."
+        Send AssertIAreEqual 0 (Pos("dpiAware", sText)) "No DPI block when not asked for."
+    End_Procedure
+
+    // An x86 CodeJock fragment for an x64 program is reported; the x64 one and a component that cannot be told are not.
+    { Published=True }
+    Procedure Test_FragmentPlatformMismatches
+        String sFolder sLibrary sReport
+        String[] asFiles
+
+        Get ScratchWorkspaceFolder to sFolder
+        Get psManifestFragmentLibrary of ghoManifestFunctionLibrary to sLibrary
+        Set psManifestFragmentLibrary of ghoManifestFunctionLibrary to (sFolder + "AppSrc")
+        Send WriteScratchFile (sFolder + "AppSrc\Grid86.txt") '<file name="Codejock.GridControl.Unicode.v24.3.0.ocx">'
+        Send WriteScratchFile (sFolder + "AppSrc\Grid64.txt") '<file name="Codejock.GridControl.Unicode.x64.v24.3.0.ocx">'
+        Send WriteScratchFile (sFolder + "AppSrc\Other.txt")  '<file name="Other.ocx">'
+        // Not a program file: its platform cannot be read, nor told from its name.
+        Send WriteScratchFile (sFolder + "AppSrc\Other.ocx")  "not a program"
+        Move "Grid86.txt" to asFiles[0]
+        Move "Grid64.txt" to asFiles[1]
+        Move "Other.txt"  to asFiles[2]
+
+        Get FragmentPlatformMismatches of ghoManifestFunctionLibrary (sFolder + "AppSrc") "x64" (&asFiles) to sReport
+        Send Assert (Pos("Grid86.txt - for x86", sReport) > 0) "The x86 fragment is reported."
+        Send AssertIAreEqual 0 (Pos("Grid64.txt", sReport)) "The x64 fragment matches."
+        Send AssertIAreEqual 0 (Pos("Other.txt", sReport)) "A component that cannot be told is left out."
+        Get FragmentPlatformMismatches of ghoManifestFunctionLibrary (sFolder + "AppSrc") "x86" (&asFiles) to sReport
+        Send Assert (Pos("Grid64.txt - for x64", sReport) > 0) "For an x86 program the x64 one is reported."
+        Get FragmentPlatformMismatches of ghoManifestFunctionLibrary (sFolder + "AppSrc") "" (&asFiles) to sReport
+        Send AssertSAreEqual "" sReport "The program's platform not known: nothing checked."
+
+        Set psManifestFragmentLibrary of ghoManifestFunctionLibrary to sLibrary
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    { Published=True }
+    Procedure Test_FragmentPlatformMismatches_ReportsExistingWrongPlatformFile
+        String sProgram sExeFolder sProgramName sFolder sLibrary sReport
+        String[] asFiles
+
+        Get GetApplicationFileName of ghoApplication to sProgram
+        Move (ParseFolderName(sProgram)) to sExeFolder
+        Move (ParseFileName(sProgram)) to sProgramName
+        Get ScratchWorkspaceFolder to sFolder
+        Get psManifestFragmentLibrary of ghoManifestFunctionLibrary to sLibrary
+        Set psManifestFragmentLibrary of ghoManifestFunctionLibrary to (sFolder + "AppSrc")
+        Send WriteScratchFile (sFolder + "AppSrc\Program.txt") ('<file name="' + sProgramName + '">')
+        Move "Program.txt" to asFiles[0]
+
+        Get FragmentPlatformMismatches of ghoManifestFunctionLibrary sExeFolder "x64" (&asFiles) to sReport
+        Send Assert (Pos("Program.txt - the component file in the program folder is x86", sReport) > 0) "An existing x86 file is reported for an x64 program."
+        Set psManifestFragmentLibrary of ghoManifestFunctionLibrary to sLibrary
+        Send RemoveScratchWorkspace sFolder
+    End_Procedure
+
+    // ---------------------------------------------------------------- the unattended build (/build, 2026-11-21)
+
+    // Puts the library back as the program has it: nothing unattended, an empty log.
+    Procedure Build_Reset
+        String[] asNone
+        Set pbUnattended     of ghoManifestFunctionLibrary to False
+        Set pasUnattendedLog of ghoManifestFunctionLibrary to asNone
+    End_Procedure
+
+    // In a build nobody can answer, so the caller's answer is given - and the question and the answer are both in
+    // the log, so every choice a build made can be read afterwards.
+    { Published=True }
+    Procedure Test_Build_AskYesNo_Gives_The_Unattended_Answer_And_Logs_It
+        String[] asLog
+        Integer iAnswer
+
+        Send Build_Reset
+        Set pbUnattended of ghoManifestFunctionLibrary to True
+        Get AskYesNo of ghoManifestFunctionLibrary "Embed it?" "" MBR_Yes to iAnswer
+        Send AssertIAreEqual MBR_Yes iAnswer "The answer given for a build."
+        Get AskYesNo of ghoManifestFunctionLibrary "Write it anyway?" "Platform" MBR_No to iAnswer
+        Send AssertIAreEqual MBR_No iAnswer "No is given as No."
+        Get pasUnattendedLog of ghoManifestFunctionLibrary to asLog
+        Send Build_Reset
+        Send AssertIAreEqual 4 (SizeOfArray(asLog)) "Two lines per question: the question, then the answer."
+        Send AssertSAreEqual "Question: Embed it?" asLog[0] "The question as it was asked."
+        Send Assert (Pos("Answered Yes", asLog[1]) > 0) "The answer, in words."
+        Send Assert (Pos("Answered No", asLog[3]) > 0) "No, in words."
+    End_Procedure
+
+    // A message in a build is a log line, not a box; Info_Box's "\n" line breaks become real ones, indented.
+    { Published=True }
+    Procedure Test_Build_Inform_Writes_The_Log_Instead_Of_A_Box
+        String[] asLog
+
+        Send Build_Reset
+        Set pbUnattended of ghoManifestFunctionLibrary to True
+        Send Inform of ghoManifestFunctionLibrary "First line\nSecond line"
+        Get pasUnattendedLog of ghoManifestFunctionLibrary to asLog
+        Send Build_Reset
+        Send AssertIAreEqual 1 (SizeOfArray(asLog)) "One message, one entry."
+        Send AssertSAreEqual ("Message: First line" + Character(13) + Character(10) + "    Second line") asLog[0] "The line break kept, indented."
+    End_Procedure
+
+    // A program that is not there: exit code 2, the build could not start - and it says why, before any table is read.
+    { Published=True }
+    Procedure Test_Build_Of_A_Missing_Program_Is_Exit_Code_2
+        String[] asLog
+        Integer iBuildExit
+
+        Send Build_Reset
+        Get UnattendedBuild of ghoManifestFunctionLibrary "C:\NoSuchFolder\NoSuchProgram.exe" False False False to iBuildExit
+        Get pasUnattendedLog of ghoManifestFunctionLibrary to asLog
+        Send Build_Reset
+        Send AssertIAreEqual 2 iBuildExit "Could not start."
+        Send Assert (Pos("the program file is not there", asLog[SizeOfArray(asLog) - 1]) > 0) "The reason is the last line."
+    End_Procedure
+
+    // An empty path takes the Trim(sExe) side of the same early guard.
+    { Published=True }
+    Procedure Test_Build_Of_An_Empty_Program_Path_Is_Exit_Code_2
+        String[] asLog
+        Integer iBuildExit
+
+        Send Build_Reset
+        Get UnattendedBuild of ghoManifestFunctionLibrary "" False False False to iBuildExit
+        Get pasUnattendedLog of ghoManifestFunctionLibrary to asLog
+        Send Build_Reset
+        Send AssertIAreEqual 2 iBuildExit "An empty program path cannot start a build."
+        Send Assert (Pos("the program file is not there", asLog[SizeOfArray(asLog) - 1]) > 0) "The missing program reason is logged."
+    End_Procedure
+
+    // An antivirus refusal in mt.exe's words gets the advice to compile instead; any other error gets nothing extra.
+    { Published=True }
+    Procedure Test_Build_Antivirus_Block_Gets_Advice
+        String sAdvice
+        Get AntivirusBlockAdvice of ghoManifestFunctionLibrary 'mt.exe : general error c101008d: Failed to write the updated manifest to the resource of file "x.exe". Operation did not complete successfully because the file contains a virus or potentially unwanted software.' to sAdvice
+        Send Assert (Pos("Compile the program instead", sAdvice) > 0) "Defender's refusal: compile instead."
+        Get AntivirusBlockAdvice of ghoManifestFunctionLibrary 'mt.exe : general error c1010070: Failed to load and parse the manifest.' to sAdvice
+        Send AssertSAreEqual "" sAdvice "Another error: no antivirus advice."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_RegisterCOMComponents_EmptyListSucceeds
+        Handle hoSubject
+        String sMessage
+        String[] asComponents
+        Integer[] iExitCodes
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get RegisterCOMComponents of hoSubject "" asComponents (&iExitCodes) (&sMessage) to bResult
+        Send Assert (bResult = True) "An empty component list needs no registration tool."
+        Send AssertIAreEqual 0 (SizeOfArray(iExitCodes)) "No components produce no exit codes."
+        Send AssertSAreEqual "" sMessage "A successful empty list has no error message."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExtractManifestFragmentFileComment_JoinsCommentLines
+        Handle hoSubject
+        String sFolder sFile sResult
+        Integer iCh iVoid
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_Comment_9D0E9A.txt") to sFile
+        Set psManifestFragmentLibrary of hoSubject to sFolder
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh "// First line"
+            Writeln channel iCh "  // Second line  "
+            Writeln channel iCh "not a comment"
+            Send Seq_Close_Channel iCh
+            Get ExtractManifestFragmentFileComment of hoSubject "CMS_DFUnit_Comment_9D0E9A.txt" to sResult
+            Move (vDeleteFile(sFile)) to iVoid
+            Send AssertSAreEqual "First line Second line" sResult "Comment lines are trimmed and joined with one space."
+        End
+        Else Begin
+            Send Assert False "Could not create the scratch manifest fragment."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExtractManifestFragmentFileComment_MissingFile
+        Handle hoSubject
+        String sFolder sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Set psManifestFragmentLibrary of hoSubject to sFolder
+        Get ExtractManifestFragmentFileComment of hoSubject "CMS_DFUnit_NoSuchComment_73A2.txt" to sResult
+        Send AssertSAreEqual "" sResult "A fragment file that is absent has no comment."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsCLSIDRegisteredFromCOMComponent_EmptyCLSID
+        Handle hoSubject
+        String sPath
+        Boolean bResult
+
+        Move "stale path" to sPath
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get IsCLSIDRegisteredFromCOMComponent of hoSubject "  " "Any.ocx" (&sPath) to bResult
+        Send AssertFalse bResult "An empty CLSID is not registered."
+        Send AssertSAreEqual "" sPath "An empty CLSID clears the returned path."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FragmentFilesForManifest
+        String sFolder sManifestFile sFragment sText sSavedLibrary
+        String[] asMissing
+        String[] asResult
+        Integer iCh iVoid
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_FragmentFilesForManifest_9D0E9A\") to sFolder
+        Move (vDeleteFile(sFolder + "Grid.manifest")) to iVoid
+        Move (vDeleteFile(sFolder + "GridPreferred.txt")) to iVoid
+        Move (vDeleteFile(sFolder + "GridSameClasses.txt")) to iVoid
+        Move (vDeleteFile(sFolder + "Grid.txt")) to iVoid
+        Move (vDeleteFile(sFolder + "Other.txt")) to iVoid
+        Move (vCreateDirectory(sFolder)) to iVoid
+        Get psManifestFragmentLibrary of ghoManifestFunctionLibrary to sSavedLibrary
+        Set psManifestFragmentLibrary of ghoManifestFunctionLibrary to sFolder
+
+        Move (sFolder + "GridPreferred.txt") to sFragment
+        Move '<file name="Grid.ocx"><comClass clsid="{11111111-1111-1111-1111-111111111111}"/></file>' to sText
+        Get Seq_Open_Output_Channel sFragment to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh sText
+            Send Seq_Close_Channel iCh
+        End
+        Move (sFolder + "GridSameClasses.txt") to sFragment
+        Move '<file name="bin/Grid.ocx"><comClass clsid="{11111111-1111-1111-1111-111111111111}"/></file>' to sText
+        Get Seq_Open_Output_Channel sFragment to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh sText
+            Send Seq_Close_Channel iCh
+        End
+        Move (sFolder + "Grid.txt") to sFragment
+        Move '<file name="Grid.ocx"><comClass clsid="{11111111-1111-1111-1111-111111111111}"/></file>' to sText
+        Get Seq_Open_Output_Channel sFragment to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh sText
+            Send Seq_Close_Channel iCh
+        End
+        Move (sFolder + "Other.txt") to sFragment
+        Move '<file name="Other.dll"><typelib tlbid="{22222222-2222-2222-2222-222222222222}"/></file>' to sText
+        Get Seq_Open_Output_Channel sFragment to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh sText
+            Send Seq_Close_Channel iCh
+        End
+
+        Move (vFolderFormat(sFolder) + "Grid.manifest") to sManifestFile
+        Move '<?xml version="1.0"?><assembly xmlns="urn:schemas-microsoft-com:asm.v1"><file name="Grid.ocx"><comClass clsid="{11111111-1111-1111-1111-111111111111}"/></file><file name="Grid.ocx"><comClass clsid="{11111111-1111-1111-1111-111111111111}"/></file><file name="Missing.ocx"><comClass clsid="{33333333-3333-3333-3333-333333333333}"/></file></assembly>' to sText
+        Get Seq_Open_Output_Channel sManifestFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh sText
+            Send Seq_Close_Channel iCh
+        End
+        Get FragmentFilesForManifest of ghoManifestFunctionLibrary sManifestFile (&asMissing) to asResult
+        Set psManifestFragmentLibrary of ghoManifestFunctionLibrary to sSavedLibrary
+        Move (vDeleteFile(sManifestFile)) to iVoid
+        Move (vDeleteFile(sFolder + "GridPreferred.txt")) to iVoid
+        Move (vDeleteFile(sFolder + "GridSameClasses.txt")) to iVoid
+        Move (vDeleteFile(sFolder + "Grid.txt")) to iVoid
+        Move (vDeleteFile(sFolder + "Other.txt")) to iVoid
+        Move (vRemoveDirectory(sFolder)) to iVoid
+        Send AssertIAreEqual 1 (SizeOfArray(asResult)) "One matching fragment is returned once."
+        If (SizeOfArray(asResult) = 1) Begin
+            Send AssertSAreEqual "Grid.txt" asResult[0] "Matching CLSIDs and the preferred filename give the highest score."
+        End
+        Send AssertIAreEqual 1 (SizeOfArray(asMissing)) "An undescribed COM file is reported missing."
+        If (SizeOfArray(asMissing) = 1) Begin
+            Send AssertSAreEqual "Missing.ocx" asMissing[0] "The missing entry uses the manifest's display name."
+        End
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FragmentFilesForManifest_EmptyManifest
+        String sFolder sManifestFile sText
+        String[] asMissing
+        String[] asResult
+        Integer iCh iVoid
+
+        Get WindowsTempDirectory of ghoManifestFunctionLibrary to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_FragmentFilesForManifest_Empty_9D0E9A.manifest") to sManifestFile
+        Move (vDeleteFile(sManifestFile)) to iVoid
+        Move '<?xml version="1.0"?><assembly xmlns="urn:schemas-microsoft-com:asm.v1"><file name="Plain.dll"/></assembly>' to sText
+        Get Seq_Open_Output_Channel sManifestFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh sText
+            Send Seq_Close_Channel iCh
+        End
+        Get FragmentFilesForManifest of ghoManifestFunctionLibrary sManifestFile (&asMissing) to asResult
+        Move (vDeleteFile(sManifestFile)) to iVoid
+        Send AssertIAreEqual 0 (SizeOfArray(asResult)) "A manifest without COM declarations has no fragments."
+        Send AssertIAreEqual 0 (SizeOfArray(asMissing)) "A non-COM file is not reported missing."
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FragmentFileCommentLine
+        Handle hoSubject
+        String sCOMComponentPath
+        String sCOMComponentFileName
+        String sTypeLibLine
+        String sTlbId
+        String sDescription
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Move "C:\Components\" to sCOMComponentPath
+        Move "Widget.ocx" to sCOMComponentFileName
+        Move '<typelib tlbid="{11111111-1111-1111-1111-111111111111}" version="2.5"/>' to sTypeLibLine
+        Move "" to sTlbId
+        Move " Widget Control " to sDescription
+        Get FragmentFileCommentLine of hoSubject sCOMComponentPath sCOMComponentFileName sTypeLibLine sTlbId sDescription to sResult
+        Send AssertSAreEqual "// Widget Control version=2.5" sResult "The trimmed description and type library version are used."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FragmentFileCommentLine_UsesFileNameWithoutTypeLibraryMetadata
+        Handle hoSubject
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Get FragmentFileCommentLine of hoSubject "C:\\NoSuchComponents\\" "Widget.ocx" "" "" "" to sResult
+        Send AssertSAreEqual "// Widget" sResult "Without a type library description or metadata, the component filename supplies the comment."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_NumberToString
+        Handle hoSubject
+        Number nValue
+        Integer iDecimals
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Move 1789 to nValue
+        Move (-3) to iDecimals
+        Get NumberToString of hoSubject nValue iDecimals to sResult
+        Send AssertSAreEqual "2000" sResult "Negative decimals round to the nearest thousand."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_NumberToString_PositiveDecimalsRoundsAndGroups
+        Handle hoSubject
+        String sResult
+        Integer iSeparator
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get_Attribute DF_DECIMAL_SEPARATOR to iSeparator
+        Get NumberToString of hoSubject 12.345 2 to sResult
+        Send AssertSAreEqual ("12" + Character(iSeparator) + "35") sResult "Positive precision rounds excess decimals using the configured decimal separator."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_NumberToString_NegativeValueRoundsAwayFromZero
+        Handle hoSubject
+        Integer iSeparator
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get_Attribute DF_DECIMAL_SEPARATOR to iSeparator
+        Get NumberToString of hoSubject -12.345 2 to sResult
+        Send AssertSAreEqual ("-12" + Character(iSeparator) + "35") sResult "Negative values round away from zero at the requested precision."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_NumberToString_ZeroAtPositivePrecision
+        Handle hoSubject
+        Integer iSeparator
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get_Attribute DF_DECIMAL_SEPARATOR to iSeparator
+        Get NumberToString of hoSubject 0 2 to sResult
+        Send AssertSAreEqual ("0" + Character(iSeparator) + "00") sResult "Zero retains the requested decimal places."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ProgramCfgEmbedsManifest
+        Handle hoSubject
+        String sSrc
+        Integer iResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Move "x.src" to sSrc
+        Get ProgramCfgEmbedsManifest of hoSubject sSrc to iResult
+        Send AssertIAreEqual -1 iResult "A source name shorter than the required path has no adjacent configuration."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ProgramCfgEmbedsManifest_MissingCfg
+        Handle hoSubject
+        Integer iResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get ProgramCfgEmbedsManifest of hoSubject "C:\NoSuchFolder_7Q\Missing.src" to iResult
+        Send AssertIAreEqual -1 iResult "A source whose adjacent cfg does not exist returns -1."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ProgramCfgEmbedsManifest_CfgWithoutSetting
+        Handle hoSubject
+        String sFolder sSrc sCfg
+        Integer iResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get ScratchWorkspaceFolder to sFolder
+        Move (sFolder + "AppSrc\Prog.src") to sSrc
+        Move (sFolder + "AppSrc\Prog.cfg") to sCfg
+        Send WriteScratchFile sCfg "Platform = x64"
+        Get ProgramCfgEmbedsManifest of hoSubject sSrc to iResult
+        Send AssertIAreEqual -1 iResult "A cfg without EmbedManifestFile leaves the result unknown."
+        Send RemoveScratchWorkspace sFolder
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ProgramCfgEmbedsManifest_EmbedManifestFalse
+        Handle hoSubject
+        String sFolder sSrc sCfg
+        Integer iResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get ScratchWorkspaceFolder to sFolder
+        Move (sFolder + "AppSrc\Prog.src") to sSrc
+        Move (sFolder + "AppSrc\Prog.cfg") to sCfg
+        Send WriteScratchFile sCfg "EmbedManifestFile = 0"
+        Get ProgramCfgEmbedsManifest of hoSubject sSrc to iResult
+        Send AssertIAreEqual 0 iResult "EmbedManifestFile=0 is returned as false."
+        Send RemoveScratchWorkspace sFolder
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ProgramCfgEmbedsManifest_EmbedManifestTrue
+        Handle hoSubject
+        String sFolder sSrc sCfg
+        Integer iResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get ScratchWorkspaceFolder to sFolder
+        Move (sFolder + "AppSrc\Prog.src") to sSrc
+        Move (sFolder + "AppSrc\Prog.cfg") to sCfg
+        Send WriteScratchFile sCfg "EmbedManifestFile = 1"
+        Get ProgramCfgEmbedsManifest of hoSubject sSrc to iResult
+        Send AssertIAreEqual 1 iResult "EmbedManifestFile=1 is returned as true."
+        Send RemoveScratchWorkspace sFolder
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FileStructArrayAsStringArray
+        Handle hoSubject
+        tFileStruct[] FilesStructArray
+        Boolean bFileNameFirstCol
+        String[] asResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Move "first.dll" to FilesStructArray[0].sFileNameFirstCol
+        Move "C:\components\first.dll" to FilesStructArray[0].sFileNameSecondCol
+        Move True to bFileNameFirstCol
+        Get FileStructArrayAsStringArray of hoSubject FilesStructArray bFileNameFirstCol to asResult
+        Send AssertIAreEqual 1 (SizeOfArray(asResult)) "One struct produces one file name."
+        If (SizeOfArray(asResult) = 1) Begin
+            Send AssertSAreEqual "first.dll" asResult[0] "True selects the first column."
+        End
+        Move False to bFileNameFirstCol
+        Get FileStructArrayAsStringArray of hoSubject FilesStructArray bFileNameFirstCol to asResult
+        If (SizeOfArray(asResult) = 1) Begin
+            Send AssertSAreEqual "C:\components\first.dll" asResult[0] "False selects the second column."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsCOMComponentsMissing
+        Handle hoSubject
+        tFileStruct[] COMComponentsArray
+        Integer iResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Move True to COMComponentsArray[0].bExists
+        Move False to COMComponentsArray[1].bExists
+        Move False to COMComponentsArray[2].bExists
+        Get IsCOMComponentsMissing of hoSubject COMComponentsArray to iResult
+        Send AssertIAreEqual 2 iResult "The function counts only components marked missing."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ConvertFromCLSIDArrayToStruct_ParsesValuesAndIgnoresMalformedEntry
+        Handle hoSubject
+        String[] asCLSID
+        tSxSInfo[] auResult
+
+        Move '{11111111-1111-1111-1111-111111111111} Widget' to asCLSID[0]
+        Move 'malformed' to asCLSID[1]
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get ConvertFromCLSIDArrayToStruct of hoSubject asCLSID to auResult
+        Send AssertIAreEqual 1 (SizeOfArray(auResult)) "Only the valid CLSID row produces a result."
+        If (SizeOfArray(auResult) = 1) Begin
+            Send AssertSAreEqual "{11111111-1111-1111-1111-111111111111}" auResult[0].sCLSID "The braced CLSID is extracted."
+            Send AssertSAreEqual "Widget" auResult[0].sDescription "Text after the first space is the description."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ConvertFromCLSIDArrayToStruct_EmptyArray
+        Handle hoSubject
+        String[] asCLSID
+        tSxSInfo[] auResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get ConvertFromCLSIDArrayToStruct of hoSubject asCLSID to auResult
+        Send AssertIAreEqual 0 (SizeOfArray(auResult)) "An empty input produces no rows."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ConvertFromCLSIDArrayToStruct_ValidCLSIDWithoutDescription
+        Handle hoSubject
+        String[] asCLSID
+        tSxSInfo[] auResult
+
+        Move "{11111111-1111-1111-1111-111111111111}" to asCLSID[0]
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get ConvertFromCLSIDArrayToStruct of hoSubject asCLSID to auResult
+        Send AssertIAreEqual 1 (SizeOfArray(auResult)) "A CLSID without a description still produces a row."
+        If (SizeOfArray(auResult) = 1) Begin
+            Send AssertSAreEqual "{11111111-1111-1111-1111-111111111111}" auResult[0].sCLSID "The braced CLSID is extracted."
+            Send AssertSAreEqual "" auResult[0].sDescription "No description is present."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ProgramIsX64_ReadsPlatformFromControlledCfg
+        Handle hoSubject
+        String sFolder sCfg
+        Integer iCh iVoid
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move (sFolder + "CMS_DFUnit_ProgramIsX64.cfg") to sCfg
+        Get Seq_Open_Output_Channel sCfg to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh "Platform = X64"
+            Send Seq_Close_Channel iCh
+            Get ProgramIsX64 of hoSubject sCfg to bResult
+            Send Assert (bResult = True) "A case-insensitive x64 platform setting is recognized."
+            Move (vDeleteFile(sCfg)) to iVoid
+        End
+        Else Begin
+            Send Assert False "Could not create the controlled cfg file."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ProgramIsX64_MissingOrOtherPlatform
+        Handle hoSubject
+        String sFolder sCfg
+        Integer iCh iVoid
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Get ProgramIsX64 of hoSubject (sFolder + "CMS_DFUnit_NoProgramIsX64.cfg") to bResult
+        Send AssertFalse bResult "A missing cfg is not x64."
+        Move (sFolder + "CMS_DFUnit_ProgramIsNotX64.cfg") to sCfg
+        Get Seq_Open_Output_Channel sCfg to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh "Platform = x86"
+            Send Seq_Close_Channel iCh
+            Get ProgramIsX64 of hoSubject sCfg to bResult
+            Send AssertFalse bResult "A present non-x64 platform remains false."
+            Move (vDeleteFile(sCfg)) to iVoid
+        End
+        Else Begin
+            Send Assert False "Could not create the controlled cfg file."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExtractCLSID_ReadsFirstClassIdFromControlledFragment
+        Handle hoSubject
+        String sFolder sFile sResult
+        Integer iCh iVoid
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move (sFolder + "CMS_DFUnit_ExtractCLSID") to sFile
+        Set psManifestFragmentLibrary of hoSubject to sFolder
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh '<comClass clsid="{11111111-1111-1111-1111-111111111111}" />'
+            Send Seq_Close_Channel iCh
+            Get ExtractCLSID of hoSubject "CMS_DFUnit_ExtractCLSID" to sResult
+            Send AssertSAreEqual "{11111111-1111-1111-1111-111111111111}" sResult "The first class ID is read from the fragment."
+            Move (vDeleteFile(sFile)) to iVoid
+        End
+        Else Begin
+            Send Assert False "Could not create the controlled fragment file."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExtractCLSID_NoClassIdRow
+        Handle hoSubject
+        String sFolder sFile sResult
+        Integer iCh iVoid
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move (sFolder + "CMS_DFUnit_ExtractCLSID_NoRow") to sFile
+        Set psManifestFragmentLibrary of hoSubject to sFolder
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh '<file name="Widget.ocx" />'
+            Send Seq_Close_Channel iCh
+            Get ExtractCLSID of hoSubject "CMS_DFUnit_ExtractCLSID_NoRow" to sResult
+            Move (vDeleteFile(sFile)) to iVoid
+            Send AssertSAreEqual "" sResult "A fragment without a CLSID row returns empty."
+        End
+        Else Begin
+            Send Assert False "Could not create the controlled fragment file."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExtractCLSID_ClassRowWithoutBraces
+        Handle hoSubject
+        String sFolder sFile sResult
+        Integer iCh iVoid
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move (sFolder + "CMS_DFUnit_ExtractCLSID_NoBraces") to sFile
+        Set psManifestFragmentLibrary of hoSubject to sFolder
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh '<comClass clsid="malformed" />'
+            Send Seq_Close_Channel iCh
+            Get ExtractCLSID of hoSubject "CMS_DFUnit_ExtractCLSID_NoBraces" to sResult
+            Move (vDeleteFile(sFile)) to iVoid
+            Send AssertSAreEqual "" sResult "A class row without braced quotes does not produce a CLSID."
+        End
+        Else Begin
+            Send Assert False "Could not create the controlled fragment file."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsAppRunning
+        Handle hoSubject
+        String sFileName
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Move "__DFUnitTest_NoSuchRunningProgram_6A8F0D31.exe" to sFileName
+        Get IsAppRunning of hoSubject sFileName to bResult
+        Send Assert (bResult = False) "A unique filename that is not running must return False."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ConvertToShortPath_ReturnsUnchangedWhenFileDoesNotExist
+        Handle hoSubject
+        String sPath
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Move "C:\\DFUnitTests_missing\\never-created_7F2A.exe" to sPath
+        Get ConvertToShortPath of hoSubject sPath to sResult
+        Send AssertSAreEqual sPath sResult "A missing path is returned unchanged."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ConvertToShortPath_ReturnsEmptyInputUnchanged
+        Handle hoSubject
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Get ConvertToShortPath of hoSubject "" to sResult
+        Send AssertSAreEqual "" sResult "An empty input remains empty when Windows cannot resolve it."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_EmbedByCompiling
+        Handle hoSubject
+        Boolean bResult
+        String sSavedManifest sSavedTarget
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+
+        // The unattended path deliberately uses mt.exe, even when the project embeds its manifest.
+        Set pbUnattended of hoSubject to True
+        Get EmbedByCompiling of hoSubject to bResult
+        Send Assert (bResult = False) "Unattended embedding does not compile the program."
+
+        // UnitTests.cfg has EmbedManifestFile=1, and its source is beside its project file.
+        Get psManifestFileName of hoSubject to sSavedManifest
+        Get psTargetPath of hoSubject to sSavedTarget
+        Set pbUnattended of hoSubject to False
+        Set psManifestFileName of hoSubject to "UnitTests.exe.manifest"
+        Set psTargetPath of hoSubject to "C:\Projects\DF20\COMManifestStudio\AppSrc\"
+        Get EmbedByCompiling of hoSubject to bResult
+        Send Assert (bResult = True) "The compiler embeds the manifest from its source folder."
+
+        Set psManifestFileName of hoSubject to "NoSuchProgram.exe.manifest"
+        Get EmbedByCompiling of hoSubject to bResult
+        Send Assert (bResult = False) "A program without a source file cannot be embedded by compiling."
+        Set psManifestFileName of hoSubject to "UnitTests.exe.manifest"
+
+        Set psTargetPath of hoSubject to "C:\Projects\DF20\COMManifestStudio\AppSrc\OtherFolder\"
+        Get EmbedByCompiling of hoSubject to bResult
+        Send Assert (bResult = False) "A manifest outside the source folder is not embedded by compiling."
+
+        Set psManifestFileName of hoSubject to sSavedManifest
+        Set psTargetPath of hoSubject to sSavedTarget
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ParseTempFileCLSIDs
+        Handle hoSubject
+        String sInputFile
+        String[] asResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Move "C:\\Projects\\DF20\\COMManifestStudio\\DFUnitTests\\ParseTempFileCLSIDs.input" to sInputFile
+        Direct_Output sInputFile
+        Writeln "{11111111-1111-1111-1111-111111111111} extra text"
+        Writeln "not a CLSID"
+        Writeln "  {22222222-2222-2222-2222-222222222222}"
+        Close_Output
+        Get ParseTempFileCLSIDs of hoSubject sInputFile to asResult
+        Send AssertIAreEqual 2 (SizeOfArray(asResult)) "Only lines beginning with a brace are returned."
+        If (SizeOfArray(asResult) = 2) Begin
+            Send AssertSAreEqual "{11111111-1111-1111-1111-111111111111}" asResult[0] "First CLSID is trimmed at its closing brace."
+            Send AssertSAreEqual "{22222222-2222-2222-2222-222222222222}" asResult[1] "Leading whitespace is trimmed before matching."
+        End
+        EraseFile sInputFile
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_CheckLocalManifestFragmentFiles
+        Handle hoSubject
+        String[] asFiles
+        String sFolder sOne sTwo sMissing
+        Integer iCh iVoid
+        Boolean bResult bAllExist
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move (sFolder + "CMS_DFUnit_LocalFragment1") to sOne
+        Move (sFolder + "CMS_DFUnit_LocalFragment2") to sTwo
+        Set psManifestFragmentLibrary of hoSubject to sFolder
+        Get Seq_Open_Output_Channel sOne to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh "first"
+            Send Seq_Close_Channel iCh
+        End
+        Get Seq_Open_Output_Channel sTwo to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh "second"
+            Send Seq_Close_Channel iCh
+        End
+        Move "CMS_DFUnit_LocalFragment1" to asFiles[0]
+        Move "CMS_DFUnit_LocalFragment2" to asFiles[1]
+        Get CheckLocalManifestFragmentFiles of hoSubject (&asFiles) to bResult
+        Move bResult to bAllExist
+        Move "CMS_DFUnit_LocalFragment1" to asFiles[0]
+        Move "CMS_DFUnit_LocalFragmentMissing" to asFiles[1]
+        Get CheckLocalManifestFragmentFiles of hoSubject (&asFiles) to bResult
+        Move (vDeleteFile(sOne)) to iVoid
+        Move (vDeleteFile(sTwo)) to iVoid
+        Send Assert (bAllExist = True) "All existing fragments make the result true."
+        Send Assert (bResult = False) "A missing fragment makes the result false."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_SelectedCOMComponents
+        Handle hoSubject
+        String[] asSelectedFileNames
+        tFileStruct[] auResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Move "unconfigured fragment" to asSelectedFileNames[0]
+        Get SelectedCOMComponents of hoSubject (&asSelectedFileNames) to auResult
+        Send AssertIAreEqual 1 (SizeOfArray(auResult)) "One selected filename produces one result row."
+        If (SizeOfArray(auResult) = 1) Begin
+            Send AssertSAreEqual "unconfigured fragment" auResult[0].sFileNameFirstCol "The selected fragment name is retained."
+            Send AssertFalse auResult[0].bExists "A missing fragment has no existing component."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_CheckIfDuplicateTypeLib
+        Handle hoSubject
+        String sFileName
+        String[] asDuplicates
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Move "TypeLib.tlb" to sFileName
+        Move "Other.tlb" to asDuplicates[0]
+        Move "TypeLib.tlb" to asDuplicates[1]
+        Get CheckIfDuplicateTypeLib of hoSubject sFileName (&asDuplicates) to bResult
+        Send Assert (bResult = True) "A trimmed exact filename in the array is a duplicate."
+        Move "Typelib.tlb " to asDuplicates[0]
+        Move "Other.tlb" to sFileName
+        Get CheckIfDuplicateTypeLib of hoSubject sFileName (&asDuplicates) to bResult
+        Send Assert (bResult = False) "A filename absent from the array is not a duplicate."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_StringArrayToFileStructArray
+        Handle hoSubject
+        String[] asFiles
+        tFileStruct[] auResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Move "first.ocx" to asFiles[0]
+        Move "second.dll" to asFiles[1]
+        Get StringArrayToFileStructArray of hoSubject asFiles to auResult
+        Send AssertIAreEqual 2 (SizeOfArray(auResult)) "One struct per input filename."
+        Send AssertSAreEqual "first.ocx" auResult[0].sFileNameFirstCol "First filename is preserved."
+        Send AssertSAreEqual "second.dll" auResult[1].sFileNameFirstCol "Second filename is preserved."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsSameComponentFile
+        Handle hoSubject
+        String sRegisteredPath
+        String sCOMComponentFileName
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Get IsSameComponentFile of hoSubject "C:\\Windows\\System32\\SHELL32.DLL" "shell32.dll" to bResult
+        Send Assert (bResult = True) "Matching basename is case-insensitive."
+        Get IsSameComponentFile of hoSubject "C:\\Windows\\System32\\SHELL32.DLL" "other.dll" to bResult
+        Send Assert (bResult = False) "Different basenames do not match."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FileStamp
+        Handle hoSubject
+        String sFile
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Move "C:\\No Such Folder 7Q\\NoSuchFile.ocx" to sFile
+        Get FileStamp of hoSubject sFile to sResult
+        Send AssertSAreEqual "" sResult "Missing files have no stamp."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_WriteFileWithCRLF
+        Handle hoSubject
+        String sFileName sData sReadBack sFolder
+        Boolean bResult
+        Integer iVoid
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move (sFolder + "CMS_DFUnit_WriteCRLF.txt") to sFileName
+        Move ("first" + Character(10) + "second" + Character(13) + Character(10)) to sData
+        Get WriteFileWithCRLF of hoSubject sFileName sData to bResult
+        Get FileContentAsString of hoSubject sFileName to sReadBack
+        Move (vDeleteFile(sFileName)) to iVoid
+        Send Assert (bResult = True) "A writable path is written successfully."
+        Send AssertSAreEqual ("first" + Character(13) + Character(10) + "second" + Character(13) + Character(10)) sReadBack "All line endings are CRLF."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_LocalFileMatchesBlob
+        Handle hoSubject
+        String sFileName sFolder
+        Boolean bResult
+        Integer iCh iVoid
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Get vFolderFormat sFolder to sFolder
+        Move (sFolder + "CMS_DFUnit_Blob.txt") to sFileName
+        Get Seq_Open_Output_Channel ("binary: " + sFileName) to iCh
+        If (iCh >= 0) Begin
+            Write channel iCh "abc"
+            Send Seq_Close_Channel iCh
+            Get LocalFileMatchesBlob of hoSubject sFileName "f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f" to bResult
+            Move (vDeleteFile(sFileName)) to iVoid
+            Send Assert (bResult = True) "The known Git blob hash matches the controlled file."
+        End
+        Else Begin
+            Send Assert False "Could not create the controlled file."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ExtractCodeJockVersion
+        Handle hoSubject
+        String sFileName
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Move "Codejock.Controls.v18.2.0.ocx" to sFileName
+        Get ExtractCodeJockVersion of hoSubject sFileName to sResult
+        Send AssertSAreEqual "V18.2.0" sResult "ExtractCodeJockVersion returns the dotted component version"
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object
+
+Class cManifestFunctionLibraryTest is a cManifestFunctionLibrary
+    Function DateTimeStamp Returns String
+        Function_Return "20000101-000000"
+    End_Function
+End_Class
+
+Object oManifestFunctionLibrary_MoreTests4 is a cTestFixture
+
+    { Published = True }
+    Procedure Test_DateTimeStamp
+        Handle hoSubject
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Get DateTimeStamp of hoSubject to sResult
+        Send Assert (Length(sResult) = 15 and Pos("-", sResult) = 9 and IsNumeric(Left(sResult, 8)) and IsNumeric(Right(sResult, 6))) "DateTimeStamp uses yyyymmdd-hhmmss format"
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_BackupFile
+        Handle hoSubject
+        String sPath
+        String sFileName
+        String sSource sBackup
+        Boolean bSourceExists bBackupExists
+
+        Get Create (RefClass(cManifestFunctionLibraryTest)) to hoSubject
+        Move "C:\Projects\DF20\COMManifestStudio\DFUnitTests\" to sPath
+        Move "UnitTestBackupTarget.txt" to sFileName
+        Move (sPath + sFileName) to sSource
+        Move (sPath + "UnitTestBackupTarget-20000101-000000.txt") to sBackup
+        EraseFile sSource
+        EraseFile sBackup
+        Direct_Output sSource
+        Writeln "controlled backup content"
+        Close_Output
+        Send BackupFile of hoSubject sPath sFileName
+        File_Exist sSource bSourceExists
+        File_Exist sBackup bBackupExists
+        Send Assert (not(bSourceExists) and bBackupExists) "BackupFile renames the original to the timestamped backup"
+        EraseFile sSource
+        EraseFile sBackup
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_IsThisProgramFile
+        Handle hoSubject
+        String sProgramPathAndFileName
+        String sProgramPath sModuleName
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        Get psProgramPath of (phoWorkspace(ghoApplication)) to sProgramPath
+        Get vFolderFormat sProgramPath to sProgramPath
+        Get Module_Name to sModuleName
+        Move (sProgramPath + sModuleName + ".exe") to sProgramPathAndFileName
+        Get IsThisProgramFile of hoSubject sProgramPathAndFileName to bResult
+        Send Assert bResult "IsThisProgramFile recognizes the running test executable"
+        Move "C:\not-this-program.exe" to sProgramPathAndFileName
+        Get IsThisProgramFile of hoSubject sProgramPathAndFileName to bResult
+        Send Assert (not(bResult)) "IsThisProgramFile rejects another executable path"
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object
+
+Object oManifestFunctionLibrary_MoreTests2 is a cTestFixture
+    Set psTestFixtureName to "cManifestFunctionLibrary additional tests 2"
+
+    { Published = True }
+    Procedure Test_CheckIfCLSIDIsRegistered_EmptyCLSID
+        Handle hoSubject
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get CheckIfCLSIDIsRegistered of hoSubject "  " to bResult
+        Send AssertFalse bResult "An empty CLSID is never registered."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_CheckIfCLSIDIsRegistered_UnknownCLSID
+        Handle hoSubject
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get CheckIfCLSIDIsRegistered of hoSubject "{7F72684D-8B60-4E1A-9C1D-4DA0B796C22A}" to bResult
+        Send AssertFalse bResult "A CLSID absent from all registry views is not registered."
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object
+
+Object oManifestFunctionLibrary_MoreTests is a cTestFixture
+
+    Set psTestFixtureName to "cManifestFunctionLibrary additional tests"
+
+    { Published = True }
+    Procedure Test_CopyCOMComponents_WithNoFiles_ReturnsFalse
+        Handle hoSubject
+        String[] asFragmentFiles
+        String[] asFiles
+        Boolean bResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get CopyCOMComponents of hoSubject (&asFragmentFiles) (&asFiles) to bResult
+        Send AssertFalse bResult "An empty selection has nothing to copy."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_TranslateStatusContentToString_EmptyAndCombinedFlags
+        Handle hoSubject
+        String sResult
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get TranslateStatusContentToString of hoSubject 0 to sResult
+        Send AssertSAreEqual "" sResult "No OLEMISC flags produce no text."
+        Get TranslateStatusContentToString of hoSubject 3 to sResult
+        Send AssertSAreEqual "recomposeonresize,onlyiconic" sResult "Both selected flags are named in bit order, without a trailing comma."
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_ManifestCOMFiles_ListsCOMFileAndClass
+        Handle hoSubject
+        String sFile sFolder sText
+        Integer iCh iVoid
+        tManifestCOMFile[] COMFiles
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Move (vFolderFormat(sFolder) + "CMS_DFUnit_ManifestCOMFiles.manifest") to sFile
+        Move '<?xml version="1.0"?><assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><file name="bin/Widget.OCX"><comClass clsid="{11111111-1111-1111-1111-111111111111}"/></file><file name="Plain.dll"/><file name="Types.tlb"><typelib tlbid="{22222222-2222-2222-2222-222222222222}"/></file></assembly>' to sText
+        Get Seq_Open_Output_Channel sFile to iCh
+        If (iCh > DF_SEQ_CHANNEL_ERROR) Begin
+            Writeln channel iCh sText
+            Send Seq_Close_Channel iCh
+            Get ManifestCOMFiles of hoSubject sFile to COMFiles
+            Move (vDeleteFile(sFile)) to iVoid
+            Send AssertIAreEqual 2 (SizeOfArray(COMFiles)) "A COM class and a typelib file are included; a plain file is not."
+            If (SizeOfArray(COMFiles) > 0) Begin
+                Send AssertSAreEqual "Widget.OCX" COMFiles[0].sDisplayName "The display name is the file name without its folder."
+                Send AssertSAreEqual "widget.ocx" COMFiles[0].sFileName "The matching file name is lowercase."
+                Send AssertSAreEqual "{11111111-1111-1111-1111-111111111111}" COMFiles[0].sCLSIDs "The class ID is retained in the lookup key."
+            End
+            If (SizeOfArray(COMFiles) > 1) Begin
+                Send AssertSAreEqual "Types.tlb" COMFiles[1].sDisplayName "A typelib also makes its file a COM file."
+                Send AssertSAreEqual "" COMFiles[1].sCLSIDs "A typelib without comClass entries has no class IDs."
+            End
+        End
+        Else Begin
+            Send Assert False "Could not create the scratch manifest for ManifestCOMFiles."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FilesArrayDifference_LeavesOnlyUnmatchedLibraryFiles
+        Handle hoSubject
+        String[] asFiles asManifestLibrary asResult
+
+        Move "A.ocx" to asFiles[0]
+        Move "B.ocx" to asFiles[1]
+        Move "B.ocx" to asManifestLibrary[0]
+        Move "C.ocx" to asManifestLibrary[1]
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get FilesArrayDifference of hoSubject (&asFiles) (&asManifestLibrary) to asResult
+        Send AssertIAreEqual 1 (SizeOfArray(asResult)) "One library file is not selected."
+        If (SizeOfArray(asResult) = 1) Begin
+            Send AssertSAreEqual "C.ocx" asResult[0] "Only the unmatched library file remains."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_FilesArrayDifference_UnequalArrays_ReturnsUnmatchedLibraryFile
+        Handle hoSubject
+        String[] asFiles asManifestLibrary asResult
+
+        Move "A.ocx" to asFiles[0]
+        Move "A.ocx" to asManifestLibrary[0]
+        Move "C.ocx" to asManifestLibrary[1]
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get FilesArrayDifference of hoSubject (&asFiles) (&asManifestLibrary) to asResult
+        Send AssertIAreEqual 1 (SizeOfArray(asResult)) "One library file is not selected."
+        If (SizeOfArray(asResult) = 1) Begin
+            Send AssertSAreEqual "C.ocx" asResult[0] "The matched file is removed and the unmatched one remains."
+        End
+        Send Destroy of hoSubject
+    End_Procedure
+
+    { Published = True }
+    Procedure Test_DoesCOMComponentExist_MissingFragmentReturnsEmpty
+        Handle hoSubject
+        String sFolder
+        tFileStruct Component
+
+        Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
+        If (hoSubject = 0) Begin
+            Send Assert False "Could not create cManifestFunctionLibrary."
+            Procedure_Return
+        End
+        Get WindowsTempDirectory of hoSubject to sFolder
+        Set psManifestFragmentLibrary of hoSubject to sFolder
+        Get DoesCOMComponentExist of hoSubject "CMS_DFUnit_Missing_Fragment_9D0E9A.txt" to Component
+        Send AssertSAreEqual "" Component.sFileNameFirstCol "A missing fragment has no fragment name."
+        Send AssertSAreEqual "" Component.sFileNameSecondCol "A missing fragment has no component name."
+        Send AssertFalse Component.bExists "A missing fragment is not reported as present."
+        Send Destroy of hoSubject
+    End_Procedure
+
+End_Object

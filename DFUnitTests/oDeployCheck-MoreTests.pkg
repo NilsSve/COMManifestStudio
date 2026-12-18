@@ -1,0 +1,6 @@
+﻿// DeployManifest and the deterministic exit cases are covered in oDeployCheck-Tests.pkg. DeployLoadTest and the full DeployCheck are listed in NotUnitTested.txt.
+Use DFUnit\Fixturing\Fixture.pkg
+Use cDeployCheck.pkg
+
+Object oDeployCheck_MoreTests is a cTestFixture
+End_Object

@@ -17,5 +17,9 @@ Object oWorkspace_Tests is a cTestFixture
     // *** Test files below - one Use line per subject: ***
     Use oManifestFunctionLibrary-Tests.pkg
     Use oDeployCheck-Tests.pkg
+    Use oManifestFunctionLibrary-MoreTests.pkg
+    Use oDeployCheck-MoreTests.pkg
+    Use oManifestIniFile-Tests.pkg
+    Use oManHdrDataDictionary-Tests.pkg
 
 End_Object

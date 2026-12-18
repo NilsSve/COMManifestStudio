@@ -1,0 +1,13 @@
+// The methods of the Add more tests round DFUnitTestBuilder started last: name|tests that called it then|rounds
+// before that added no test for it. The next analysis moves a method into MoreTestsDone.txt once more tests call
+// it, or once 2 rounds added none; until then, the next round gets it again.
+comparedataflexversions|1|1
+isnumeric|2|1
+actctxerrortext|1|1
+embedbycompiling|1|1
+embeddedmanifestcompare|1|1
+inform|1|1
+askyesno|1|1
+programsourcefile|1
+platformtext|1
+filecontentasstring|1
