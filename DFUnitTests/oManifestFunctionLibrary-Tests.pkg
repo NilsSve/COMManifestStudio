@@ -1601,7 +1601,9 @@ Object oManifestFunctionLibrary_Tests is a cTestFixture
         String[] asResult
 
         Get Create (RefClass(cManifestFunctionLibrary)) to hoSubject
-        Move "C:\\Projects\\DF20\\COMManifestStudio\\DFUnitTests\\ParseTempFileCLSIDs.input" to sInputFile
+        // in the temp folder: a fixed path to the workspace failed on any other computer
+        Get vGetTempPath to sInputFile
+        Move (vFolderFormat(sInputFile) + "ParseTempFileCLSIDs.input") to sInputFile
         Direct_Output sInputFile
         Writeln "{11111111-1111-1111-1111-111111111111} extra text"
         Writeln "not a CLSID"
