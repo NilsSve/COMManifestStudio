@@ -16,13 +16,13 @@
             "ref": "0.1.5"
         },
         "github.com/NilsSve/Library-DUF.git/RDC-DUF-Library": {
-            "ref": "1.0.14"
+            "ref": "1.0.15"
         },
         "github.com/NilsSve/Library-RDCFlexTron.git/RDC-FlexTron-Library": {
-            "ref": "0.9.41"
+            "ref": "0.9.43"
         },
-        "github.com/NilsSve/Library-RDCToolsLib.git/RDC-Windows-Sub-Classes-Library": {
-            "ref": "1.0.23"
+        "github.com/NilsSve/Library-RDCToolsLib.git/RDC-Tools-Library": {
+            "ref": "1.0.24"
         },
         "github.com/NilsSve/Library-cFilesystem.git/Filesystem26.0": {
             "ref": "f78c91adca8827911fc5583300c44c05661e2eab"
