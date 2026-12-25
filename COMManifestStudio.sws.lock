@@ -22,7 +22,7 @@
             "ref": "0.9.43"
         },
         "github.com/NilsSve/Library-RDCToolsLib.git/RDC-Tools-Library": {
-            "ref": "1.0.24"
+            "ref": "1.0.25"
         },
         "github.com/NilsSve/Library-cFilesystem.git/Filesystem26.0": {
             "ref": "f78c91adca8827911fc5583300c44c05661e2eab"
